@@ -83,7 +83,10 @@ two test programs narrow it down (`make -C sidecart tests`, in
    pattern (a frame, checks or a grey ramp, and a moving red bar) as full
    frames, which the ST copies to the screen, at two sizes, with and
    without pipelining. Should end `PASS` and report frames per second.
-   Writes `UPTEST.TXT`.
+   Writes `UPTEST.TXT`. On a TT in TT low resolution it asks for eight
+   planes and copies 120 rows of 320 bytes, each to four of the screen's
+   lines and then to two: the copy TTQUAKE needs with a Multi-device
+   drawing its 3D view.
 
 On a Mega STE the cache is switched off around every cartridge access
 (the CPU stays at 16 MHz), as in STDOOM, and only then: building each

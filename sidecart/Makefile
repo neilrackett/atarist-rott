@@ -54,7 +54,8 @@ pingtest:
 
 uptest:
 	$(ST_CC) $(ST_TEST_FLAGS) -o sidecart/tests/UPTEST.TOS \
-		sidecart/tests/uptest.c rott/atari_md_s.S $(ST_TEST_LIBS)
+		sidecart/tests/uptest.c sidecart/tests/uptest_s.S rott/atari_md_s.S \
+		$(ST_TEST_LIBS)
 
 ## The firmware's self-tests on the host (tests/emu): the command protocol
 ## the way the ST drives it, and the level pack's on-demand loading.
