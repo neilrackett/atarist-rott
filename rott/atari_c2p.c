@@ -740,11 +740,16 @@ static unsigned short stcolor(unsigned char r, unsigned char g, unsigned char b)
     return entry;
 }
 
+static int palette_held; /* atari_c2p_hold */
+
 static void write_st_palette(const unsigned short *palette)
 {
-    long old = Super(0);
+    long old;
     volatile unsigned short *reg = (unsigned short *)0xff8240;
     short n;
+    if (palette_held)
+        return;
+    old = Super(0);
     for (n = 0; n < 16; ++n)
         *reg++ = *palette++;
     Super(old);
@@ -867,6 +872,15 @@ int atari_c2p_fade_amount(void)
         return atari_eight_fade_amount();
 #endif
     return fade_amount;
+}
+
+/* In 256 colours the registers are still written meanwhile, unseen: the
+ * logo writes its own after them, in the same blank (atari_eight.c). */
+void atari_c2p_hold(int on)
+{
+    palette_held = on;
+    if (!on)
+        atari_c2p_fade(0, 0, 0, 0, 0); /* every colour, changed or not */
 }
 
 static void save_st_palette(unsigned short *palette)

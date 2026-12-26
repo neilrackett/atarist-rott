@@ -28,6 +28,7 @@ MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
 #include "rt_in.h"
 #include "rt_view.h"
 #include "rt_util.h"
+#include "nr_logo.h"
 
 boolean StretchScreen = 0;
 
@@ -435,12 +436,35 @@ static void enqueue_key(int scancode, int pressed)
     Keytail = next;
 }
 
+static int logo_up;
+static byte logo_palette[768]; /* the last set while it was */
+
+void ATARI_LogoStart(void)
+{
+    nr_logo_start(0);
+    logo_up = 1;
+}
+
+static void logo_end(void)
+{
+    if (!logo_up)
+        return;
+    logo_up = 0;
+    nr_logo_finish();
+    I_SetPalette(logo_palette);
+}
+
 void I_SetPalette(byte *palette)
 {
     SDL_Color colors[256];
     int i;
     SDL_Surface *pal_surface = blit_surface != NULL ? blit_surface : video_surface;
 
+    if (logo_up)
+    {
+        memcpy(logo_palette, palette, sizeof(logo_palette));
+        return;
+    }
     if (pal_surface == NULL)
         return;
 
@@ -520,6 +544,7 @@ void GraphicsMode(void)
 
 void SetTextMode(void)
 {
+    logo_end();
     if (screen_is_surface)
     {
         screenpixels = NULL; /* the surface's, which SDL_Quit frees */
@@ -630,6 +655,7 @@ void I_FinishUpdate(void)
         return;
 #endif
 
+    logo_end();
     target = blit_surface;
 
     if (SDL_MUSTLOCK(target))

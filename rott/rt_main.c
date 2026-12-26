@@ -568,6 +568,13 @@ int main (int argc, char *argv[])
       ServerLoop();
 
    VL_SetVGAPlaneMode();
+#if defined(__MINT__)
+   // The nr_ logo, over the palettes and tables worked out from here to the
+   // first picture, which ends it; not on the way straight into a game or
+   // the menu, test runs included.
+   if ((NoWait == false) && (turbo == false) && (tedlevel == false))
+      ATARI_LogoStart();
+#endif
    VL_SetPalette(origpal);
 
 //   SetTextMode();

@@ -51,6 +51,9 @@ extern unsigned char *atari_pair_base;
 void atari_c2p_fade(int r, int g, int b, int amount, int vbls);
 int atari_c2p_fade_amount(void);
 #define ATARI_FADE_VBLS 16 /* about a third of a second */
+/* 1 leaves the colours on show to the start-up logo (nr_logo.c): palettes
+ * set meanwhile are worked out as usual, and 0 shows the last of them. */
+void atari_c2p_hold(int on);
 /* The w x h pixels at (x, y) of an ST low-res screen into the chunky
  * screen, as the nearest palette colours (the MD's view, for effects that
  * work on the chunky screen). */

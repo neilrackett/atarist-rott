@@ -354,7 +354,7 @@ SDL_GAME_CFLAGS := -O3 -fomit-frame-pointer -fno-strict-aliasing -ffast-math -st
 SDL_SOURCES := $(addprefix $(SRCDIR)/, \
 	atari_megaste.c atari_sdl.c audio_stubs.c byteordr.c cin_actr.c cin_efct.c \
 	cin_evnt.c cin_glob.c cin_main.c cin_util.c dosutil.c engine.c i_timer.c isr.c \
-	modexlib_sdl.c rt_actor.c rt_battl.c rt_build.c rt_cfg.c rt_com.c rt_crc.c \
+	modexlib_sdl.c nr_logo.c rt_actor.c rt_battl.c rt_build.c rt_cfg.c rt_com.c rt_crc.c \
 	rt_debug.c rt_dmand.c rt_door.c rt_draw.c rt_err.c rt_floor.c rt_game.c rt_in.c \
 	rt_main.c rt_map.c rt_menu.c rt_msg.c rt_net.c rt_playr.c rt_rand.c rt_scale.c \
 	rt_sound.c rt_spbal.c rt_sqrt.c rt_stat.c rt_state.c rt_str.c rt_swift.c \

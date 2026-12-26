@@ -145,6 +145,9 @@ int ATARI_BeginRenderFrame(void);
 int ATARI_RenderAllowed(void);
 void ATARI_EndRenderFrame(void);
 void ATARI_ForceRender(void);
+// The start-up logo (nr_logo.c) on the black screen just set. Palettes set
+// meanwhile wait for it; the first frame, or SetTextMode, ends it.
+void ATARI_LogoStart(void);
 #endif
 
 #ifdef __WATCOMC__

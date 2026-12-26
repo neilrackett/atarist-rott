@@ -88,6 +88,7 @@ extern word Joy_y;
 
 #include "atari_sfx.h"
 #include "atari_eight.h"
+#include "nr_logo.h"
 
 static int sfx_debug_overlay = 0;
 volatile int atari_bars_redraw;
@@ -136,6 +137,26 @@ int ATARI_RenderAllowed(void) { return 1; }
 void ATARI_EndRenderFrame(void) {}
 void ATARI_ForceRender(void) {}
 #endif
+
+static int logo_up;
+
+/* An 8MHz ST works out palettes for 2.7 seconds before its first picture,
+ * nearly as long as the logo is up for. */
+void ATARI_LogoStart(void)
+{
+   nr_logo_start(0);
+   atari_c2p_hold(1);
+   logo_up = 1;
+}
+
+static void logo_end(void)
+{
+   if (!logo_up)
+      return;
+   logo_up = 0;
+   nr_logo_finish();
+   atari_c2p_hold(0);
+}
 
 static void atari_super_set_vector(void **slot, void *handler);
 
@@ -432,6 +453,7 @@ void GraphicsMode(void)
 
 void SetTextMode(void)
 {
+   logo_end();
 #if ATARI_MD_RENDER
    ATARI_MD_BlitWait();
 #endif
@@ -511,6 +533,7 @@ void I_FinishUpdate(void)
    int view_h = 200;
    int protect_top = 0;
    int protect_bottom = 0;
+   logo_end();
    ATARI_SFX_Service();
    if (sfx_debug_overlay)
       atari_draw_stats();

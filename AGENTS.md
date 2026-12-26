@@ -41,6 +41,16 @@ Build + Artifacts
   without), or what the release workflow passes, as it builds before it
   tags. Only `rt_main.o` gets it (`.rott_version` stamps), so a new tag
   rebuilds just that.
+- Then, on the game's own screen, the nr_ logo types itself in
+  (`rott/nr_logo.c`, the same file in each of Neil's games: don't change it
+  here). `main` calls `ATARI_LogoStart` (`modexlib.c`, `modexlib_sdl.c`)
+  once the mode is set, and the first frame (`I_FinishUpdate`) or
+  `SetTextMode` ends it, after three seconds at least. It leaves colours
+  0-8 black, so a palette set meanwhile waits for its end: worked out but
+  not shown on the native build (`atari_c2p_hold`), kept on the SDL one. On
+  an 8MHz ST the palettes take nearly all of the three seconds, and the
+  first picture is 0.5s later than without the logo; about 3s later on a TT
+  or a Falcon. `NOWAIT`, `NOW` and the test builds go without it.
 - The native build's startup is `rott/atari_crt0.S`, linked first: libcmini's
   crt0 plus a clear of the BSS, as a second run from the desktop on a real
   Mega STE (TOS 2.06) kept the first run's statics.
