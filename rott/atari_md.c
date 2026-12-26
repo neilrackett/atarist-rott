@@ -51,6 +51,7 @@
 #include "rt_str.h"
 #include "rt_ted.h"
 #include "rt_view.h"
+#include "sidecart.h"
 #include "sidecart_md.h"
 #include "sprites.h"
 #include "states.h"
@@ -481,6 +482,11 @@ static int report_wad_problem(int errors, const char *name, long size) {
   return MD_WAD_COPY && (md_caps & MD_CAP_WAD_COPY) && copy_wad(name, size);
 }
 
+/* The ROTT Accelerator in Booster's app list, the UUID it is released with:
+ * 801e2a14-a081-490f-8238-dda4b6205b47 */
+static const unsigned short md_app_uuid[8] = {0x801e, 0x2a14, 0xa081, 0x490f,
+                                              0x8238, 0xdda4, 0xb620, 0x5b47};
+
 void ATARI_MD_Init(void) {
 #if (SHAREWARE)
   static const char wadname[] = "HUNTBGIN.WAD";
@@ -494,12 +500,31 @@ void ATARI_MD_Init(void) {
   int rc;
 
   atari_md_active = 0;
+  sidecart_md_bus_begin();
+  if (sidecart_launch(md_app_uuid) > 0) {
+    printf("Loading ROTT Accelerator...\n");
+    sidecart_wait(sidecart_md_present, 60);
+  }
+  sidecart_md_bus_end();
   if (!sidecart_md_present()) {
-    /* No Multi-device, or other firmware on it: where to get it, in 40
-     * columns. */
-    printf("\n*** Make ROTT truly playable ***\n"
-           "Download the ROTT Accelerator from\n"
-           "neilrackett.com/atarist\n\n");
+    if (sidecart_present()) {
+      /* In 40 columns. A key, or 10 seconds, goes on */
+      const long t0 = I_GetTimeMS();
+      printf("\n*** Make ROTT truly playable ***\n"
+             "Launch ROTT Accelerator from Booster\n"
+             "on your SidecarT. Get it from\n"
+             "neilrackett.com/atarist\n\n"
+             "Press any key to continue\n");
+      while (!Cconis() && I_GetTimeMS() - t0 < 10000) {
+      }
+      if (Cconis()) Cnecin();
+    } else {
+      /* No Multi-device, or a Booster from before the cookie: where to get
+       * it, in 40 columns. */
+      printf("\n*** Make ROTT truly playable ***\n"
+             "Download the ROTT Accelerator from\n"
+             "neilrackett.com/atarist\n\n");
+    }
     return;
   }
 
