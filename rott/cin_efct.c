@@ -39,6 +39,9 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
 #endif
 
 #include "modexlib.h"
+#if defined(ATARI_NATIVE)
+#include "atari_c2p.h"
+#endif
 #include "fli_glob.h"
 //MED
 #include "memcheck.h"
@@ -164,6 +167,11 @@ static int atari_cin_cache_column_image(atari_cin_cache_t *entry, const byte *co
    entry->height = height;
    entry->pixels = dst;
 
+   if (width == 320)
+      {
+      atari_columns_to_rows(dst, columns, width, height);
+      return 1;
+      }
    for (x = 0; x < width; ++x)
       {
       const byte *src_col = columns + ((size_t)x * (size_t)height);
@@ -262,6 +270,9 @@ static int atari_cin_cache_postpic(int lumpnum, const lpic_t *pic)
    if (!rows)
       return 0;
 
+   if (width == 320)
+      atari_columns_to_rows(rows, &(pic->data), width, height);
+   else
    for (x = 0; x < width; ++x)
       {
       const byte *src_col = &(pic->data) + ((size_t)x * (size_t)height);

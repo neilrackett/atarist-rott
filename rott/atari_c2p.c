@@ -14,8 +14,8 @@ Based on STDOOM's atari_c2p.c, adapted for dynamic palette weighting.
 #include <stdio.h>
 #include "atari_c2p.h"
 #include "atari_eight.h"
+#include "atari_menubench.h"
 #include "atari_palette.h"
-#include "rott_md_protocol.h"
 
 typedef struct
 {
@@ -33,11 +33,13 @@ typedef struct
     unsigned char bmin, bmax;
 } ColorBox;
 
-static unsigned long c2p_table[4][256][8];
+/* For ViewZoom, made when it first wants them (c2p_zoom_tables). */
 static unsigned long c2p_2x_table[4][256][4];
 static unsigned long c2p_4x_table[4][256][2];
+static int zoom_tables_made;
 /*
- * The same bits again, a colour every 256 bytes, so a byte of the chunky
+ * A pixel's bits in the four planes, a byte each, for each colour and place
+ * in its group of 8, a colour every 256 bytes, so a byte of the chunky
  * screen masked in place (and.l #$FF00FF00) is already its index: no
  * shift. Indexed around the middle, as d8(An,Xn.w) sign-extends the
  * index: colour c at C2P_WIDE + (short)(c << 8). Each colour's 256 bytes:
@@ -74,11 +76,19 @@ static int c2p_fast_mode = 0;
 #endif
 
 static Color palette16[16];
-static unsigned char weights256[256][16];
+/* Each colour's dither: (a << 4) | b and k, k of a Bayer cell's 16 thresholds
+ * getting pen b and the rest, the lowest, pen a, a <= b (MD_PAL_PENS). */
+static unsigned char mix256[256][2];
 #if ATARI_C2P_DIRTY_TILES
 static unsigned char prev_chunky[320 * 200];
 static int prev_chunky_valid = 0;
 #endif
+
+/* atari_c2p_screen calls that changed the screen, and new palettes: the
+ * menus (atari_menubuf.c) compare it with what it was after their last
+ * picture. c2p_idle: this call found nothing changed. */
+unsigned long atari_c2p_changes;
+static int c2p_idle;
 
 static unsigned short stcolor(unsigned char r, unsigned char g, unsigned char b);
 
@@ -117,6 +127,7 @@ void atari_c2p_view_drawn(int x, int y, int w, int h)
     ly1 = (short)((y + h) >> 3);
     if (ly1 <= ly0)
         lx1 = lx0;
+    ATARI_BENCH_TILES((lx1 - lx0) * (ly1 - ly0));
 }
 
 /*
@@ -213,6 +224,7 @@ static int zoom_ok, zl_y0, zl_y1;
 #if ATARI_C2P_DIRTY_TILES
 static void c2p_invalidate_dirty_cache(void)
 {
+    ++atari_c2p_changes;
     prev_chunky_valid = 0;
     sx1 = sx0 = 0; /* all of it is converted and copied next */
     zoom_ok = 0;
@@ -238,7 +250,7 @@ static void zoom_other_row(unsigned char *out_line, const unsigned char *in_line
     memcpy(b, a, 320);
 }
 #else
-#define c2p_invalidate_dirty_cache() ((void)0)
+#define c2p_invalidate_dirty_cache() ((void)++atari_c2p_changes)
 #endif
 
 static void c2p_copy_line160(unsigned char *dst, const unsigned char *src)
@@ -275,12 +287,28 @@ static void c2p_restore_game_hud_bars(unsigned char *out, const unsigned char *i
  * even, all a 68000 asks), where memcmp was a call and a byte loop: 1,100
  * cycles, thousands of times a full-screen update (the loading screen's
  * every step, menus). */
-static __inline__ int c2p_row16_differs(const unsigned char *a, const unsigned char *b)
+/* Whether any of a tile's 16x8 pixels differ. */
+static __inline__ int c2p_tile_differs(const unsigned char *a, const unsigned char *b)
 {
-    const unsigned long *p = (const unsigned long *)a;
-    const unsigned long *q = (const unsigned long *)b;
+    unsigned short row = 7;
 
-    return p[0] != q[0] || p[1] != q[1] || p[2] != q[2] || p[3] != q[3];
+    __asm__ volatile(
+        "0: cmpm.l (%[a])+,(%[b])+   \n\t"
+        "bne.s  1f                   \n\t"
+        "cmpm.l (%[a])+,(%[b])+      \n\t"
+        "bne.s  1f                   \n\t"
+        "cmpm.l (%[a])+,(%[b])+      \n\t"
+        "bne.s  1f                   \n\t"
+        "cmpm.l (%[a])+,(%[b])+      \n\t"
+        "bne.s  1f                   \n\t"
+        "lea    304(%[a]),%[a]       \n\t"
+        "lea    304(%[b]),%[b]       \n\t"
+        "dbra   %[row],0b            \n\t"
+        "1:"
+        : [a] "+a"(a), [b] "+a"(b), [row] "+d"(row)
+        :
+        : "cc", "memory");
+    return (short)row >= 0;
 }
 
 #ifndef ATARI_PAIR_VERIFY
@@ -353,8 +381,6 @@ static int c2p_try_fullscreen_dirty_1x(unsigned char *out, const unsigned char *
         for (tx = 0; tx < TILES_X; ++tx)
         {
             int x = tx * TILE_W;
-            int row;
-            int changed = 0;
 
             if (tx == vx0)
             {
@@ -387,18 +413,7 @@ static int c2p_try_fullscreen_dirty_1x(unsigned char *out, const unsigned char *
                 continue;
             }
 
-            for (row = 0; row < TILE_H; ++row)
-            {
-                const unsigned char *src = in + ((y + row) * 320) + x;
-                const unsigned char *old = prev_chunky + ((y + row) * 320) + x;
-                if (c2p_row16_differs(src, old))
-                {
-                    changed = 1;
-                    break;
-                }
-            }
-
-            if (changed)
+            if (c2p_tile_differs(in + y * 320 + x, prev_chunky + y * 320 + x))
             {
                 dirty[ty][tx] = 1;
                 dirty_tiles++;
@@ -411,12 +426,16 @@ static int c2p_try_fullscreen_dirty_1x(unsigned char *out, const unsigned char *
     sy0 = ly0;
     sy1 = ly1;
     if (dirty_tiles == 0 && !live)
+    {
+        c2p_idle = 1;
         return 1;
+    }
 
     if (dirty_threshold <= 0 || dirty_threshold > total_tiles)
         dirty_threshold = total_tiles;
     if (dirty_tiles > dirty_threshold)
         return 0; /* the caller converts it all, and keeps the copy */
+    ATARI_BENCH_TILES(dirty_tiles);
 
     for (ty = 0; ty < TILES_Y; ++ty)
     {
@@ -466,27 +485,35 @@ static int c2p_try_fullscreen_dirty_1x(unsigned char *out, const unsigned char *
 }
 #endif
 
-static const Color *sort_colors = NULL;
-static int sort_channel = 0;
-
 /*
- * Ties are broken by palette index, so the order -- and so the 16 colours --
- * does not depend on the qsort implementation. The MD/ROTT firmware runs this
+ * Sorts a box by one channel, ties by palette index, as counts of each level
+ * over the box in index order (a qsort was quadratic on a palette's ramps,
+ * most of a second at 8MHz for a flat one). The MD/ROTT firmware runs this
  * same median cut (sidecart/rp/src/md_video.c) and must arrive at the same
  * palette as the ST, because both halves of the screen share it.
  */
-static int color_cmp(const void *a, const void *b)
+static void sort_box(unsigned char *idx, int count, const unsigned char *level)
 {
-    unsigned char ia = *(const unsigned char *)a;
-    unsigned char ib = *(const unsigned char *)b;
-    int d;
-    if (sort_channel == 0)
-        d = (int)sort_colors[ia].r - (int)sort_colors[ib].r;
-    else if (sort_channel == 1)
-        d = (int)sort_colors[ia].g - (int)sort_colors[ib].g;
-    else
-        d = (int)sort_colors[ia].b - (int)sort_colors[ib].b;
-    return d ? d : (int)ia - (int)ib;
+    unsigned char in[256];
+    short at[256];
+    short i, sum = 0;
+
+    memset(in, 0, sizeof(in));
+    memset(at, 0, sizeof(at));
+    for (i = 0; i < count; ++i)
+    {
+        in[idx[i]] = 1;
+        ++at[level[idx[i] * 3]];
+    }
+    for (i = 0; i < 256; ++i)
+    {
+        const short n = at[i];
+        at[i] = sum;
+        sum += n;
+    }
+    for (i = 0; i < 256; ++i)
+        if (in[i])
+            idx[at[level[i * 3]]++] = (unsigned char)i;
 }
 
 static void update_box(ColorBox *box, const Color *colors, const unsigned char *idx)
@@ -565,15 +592,15 @@ static void build_palette16(const unsigned char *colors, Color *out16)
         int rrange = (int)boxes[best].rmax - (int)boxes[best].rmin;
         int grange = (int)boxes[best].gmax - (int)boxes[best].gmin;
         int brange = (int)boxes[best].bmax - (int)boxes[best].bmin;
+        int channel;
         if (rrange >= grange && rrange >= brange)
-            sort_channel = 0;
+            channel = 0;
         else if (grange >= rrange && grange >= brange)
-            sort_channel = 1;
+            channel = 1;
         else
-            sort_channel = 2;
+            channel = 2;
 
-        sort_colors = src;
-        qsort(idx + boxes[best].start, (size_t)boxes[best].count, sizeof(unsigned char), color_cmp);
+        sort_box(idx + boxes[best].start, boxes[best].count, colors + channel);
 
         int half = boxes[best].count / 2;
         ColorBox newbox;
@@ -616,35 +643,52 @@ static void build_palette16(const unsigned char *colors, Color *out16)
     }
 }
 
-/* v * v for -255..255 in one muls.w, not a 32-bit multiply's library
- * call (__mulsi3): the same number. */
-static __inline__ long c2p_sq(int v)
+static void set_mix(int i, int best, int second, int w0)
 {
-#if defined(__mc68000__) || defined(__m68k__)
-    long r = v;
-    __asm__("muls.w %1,%0" : "+d"(r) : "d"(v));
-    return r;
-#else
-    return (long)v * v;
-#endif
+    if (second < 0 || w0 >= 16)
+    {
+        second = best;
+        w0 = 16;
+    }
+    mix256[i][0] = (unsigned char)(best < second ? (best << 4) | second : (second << 4) | best);
+    mix256[i][1] = (unsigned char)(best < second ? 16 - w0 : (second < best ? w0 : 0));
 }
 
+/* Each colour as its two nearest pens, by how near each is. */
 static void build_weights(const unsigned char *colors, int dither)
 {
-    int i, j;
-    for (i = 0; i < 256; ++i)
+    static unsigned short squares[511]; /* 255 is 0's */
+    short pr[16], pg[16], pb[16];
+    short i, j;
+
+    if (!squares[0])
+        for (i = -255; i <= 255; ++i)
+            squares[255 + i] = (unsigned short)(i * i);
+    for (j = 0; j < 16; ++j)
     {
-        int best = -1, second = -1;
-        unsigned int bestd = 0xffffffffu, secondd = 0xffffffffu;
-        unsigned int r = colors[i * 3 + 0];
-        unsigned int g = colors[i * 3 + 1];
-        unsigned int b = colors[i * 3 + 2];
+        pr[j] = 255 - palette16[j].r;
+        pg[j] = 255 - palette16[j].g;
+        pb[j] = 255 - palette16[j].b;
+    }
+    for (i = 0; i < 256; ++i, colors += 3)
+    {
+        short best = -1, second = -1;
+        unsigned long bestd = 0xffffffffUL, secondd = 0xffffffffUL;
+        const unsigned short *r = squares + colors[0];
+        const unsigned short *g = squares + colors[1];
+        const unsigned short *b = squares + colors[2];
+        short w0 = 16;
+
         for (j = 0; j < 16; ++j)
         {
-            int dr = (int)r - (int)palette16[j].r;
-            int dg = (int)g - (int)palette16[j].g;
-            int db = (int)b - (int)palette16[j].b;
-            unsigned int d = (unsigned int)(c2p_sq(dr) + c2p_sq(dg) + c2p_sq(db));
+            unsigned long d = g[pg[j]];
+
+            if (d >= secondd)
+                continue;
+            d += r[pr[j]];
+            if (d >= secondd)
+                continue;
+            d += b[pb[j]];
             if (d < bestd)
             {
                 second = best;
@@ -658,26 +702,16 @@ static void build_weights(const unsigned char *colors, int dither)
                 secondd = d;
             }
         }
+        if (bestd != 0 && second >= 0 && dither)
+        {
+            /* 16 * secondd / (bestd + secondd), 8 to 15 */
+            const unsigned long denom = bestd + secondd, top = secondd << 4;
+            unsigned long at = denom * 9;
 
-        for (j = 0; j < 16; ++j)
-            weights256[i][j] = 0;
-
-        if (best >= 0 && bestd == 0)
-        {
-            weights256[i][best] = 16;
+            for (w0 = 8; at <= top; at += denom)
+                ++w0;
         }
-        else if (best >= 0 && second >= 0 && dither)
-        {
-            unsigned int denom = bestd + secondd;
-            unsigned int w0 = denom ? (16u * secondd) / denom : 16u;
-            unsigned int w1 = 16u - w0;
-            weights256[i][best] = (unsigned char)w0;
-            weights256[i][second] = (unsigned char)w1;
-        }
-        else if (best >= 0)
-        {
-            weights256[i][best] = 16;
-        }
+        set_mix(i, best, second, w0);
     }
 }
 
@@ -698,7 +732,16 @@ static void table_palette(int table, unsigned short *stpalette)
         stpalette[i] = words[i];
     }
     for (i = 0; i < 256; ++i)
-        md_pal_weights(mix[i], weights256[i]); /* as the Accelerator does */
+    {
+        const int a = mix[i][0] >> 4, b = mix[i][0] & 15;
+
+        if (a == b)
+            set_mix(i, a, -1, 16);
+        else if (mix[i][1] >= 16)
+            set_mix(i, b, -1, 16);
+        else
+            set_mix(i, a, b, 16 - mix[i][1]);
+    }
 }
 
 void atari_c2p_use_table(int on)
@@ -797,33 +840,10 @@ static void install_st_palette(const unsigned short *palette)
     write_st_palette(shown_palette);
 }
 
-/* Each colour's dither as at most two pens, which is all the median cut's
- * weights and the table's hold; the lower-numbered pen takes the low
- * thresholds, as in c2p_color_tables. */
 void atari_c2p_pens(unsigned short *words, unsigned char (*mix)[2])
 {
-    int i, c;
-
     memcpy(words, installed_palette, sizeof(installed_palette));
-    for (i = 0; i < 256; ++i)
-    {
-        int a = -1, b = -1;
-        for (c = 0; c < 16; ++c)
-        {
-            if (!weights256[i][c])
-                continue;
-            if (a < 0)
-                a = c;
-            else
-                b = c;
-        }
-        if (a < 0)
-            a = 15; /* cannot happen: the weights add up to 16 */
-        if (b < 0)
-            b = a;
-        mix[i][0] = (unsigned char)((a << 4) | b);
-        mix[i][1] = b == a ? 0 : weights256[i][b];
-    }
+    memcpy(mix, mix256, sizeof(mix256));
 }
 
 void atari_c2p_fade(int r, int g, int b, int amount, int vbls)
@@ -874,13 +894,52 @@ int atari_c2p_fade_amount(void)
     return fade_amount;
 }
 
+/*
+ * A screen of one colour while the next picture is made, with the colour
+ * registers alone: the picture's own colours, set while it is blank, are
+ * worked out but show only once it is converted (atari_c2p_unblank), so
+ * nothing is seen in the wrong ones.
+ */
+static int blank_state; /* 1: blank; 2: and the next picture has its colours */
+
+void atari_c2p_blank(int r, int g, int b)
+{
+    if (!blank_state && atari_c2p_fade_amount() >= 16)
+        return; /* faded out already (Died): the next screen fades in */
+    if (r <= 63 && g <= 63 && b <= 63) /* as atari_c2p_set_palette's */
+    {
+        r <<= 2;
+        g <<= 2;
+        b <<= 2;
+    }
+    atari_c2p_fade(r, g, b, 16, 0);
+    blank_state = 1;
+}
+
+int atari_c2p_blanked(void)
+{
+    return blank_state;
+}
+
+void atari_c2p_unblank(void)
+{
+    if (blank_state != 2)
+        return;
+    blank_state = 0;
+    atari_c2p_fade(0, 0, 0, 0, 0);
+}
+
 /* In 256 colours the registers are still written meanwhile, unseen: the
  * logo writes its own after them, in the same blank (atari_eight.c). */
 void atari_c2p_hold(int on)
 {
     palette_held = on;
-    if (!on)
+    if (on)
+        return;
+    if (!blank_state)
         atari_c2p_fade(0, 0, 0, 0, 0); /* every colour, changed or not */
+    else if (!atari_eight)
+        write_st_palette(shown_palette);
 }
 
 static void save_st_palette(unsigned short *palette)
@@ -899,71 +958,78 @@ static const unsigned char bayer4[4][4] = {
     {3, 11, 1, 9},
     {15, 7, 13, 5}};
 
-/* Colour i's c2p table entries from its weights. The colour a pixel gets
- * depends only on its Bayer threshold (0-15): the first of the 16 colours
- * whose span of the weights holds it, -1 if none. So the 16 answers once,
- * where they were worked out again for each of the 64 entries (most of a
- * palette change: 1.5s at 8MHz, at each level start and pause). */
-static void c2p_color_tables(const unsigned char *weights, int i)
+/* Every colour's entries of the wide table from its pens (mix256). */
+static void c2p_color_tables(void)
 {
-    unsigned long plane[16]; /* the colour's bit in each plane, before px */
-    int t, phase;
+    /* a pen's bit in each plane, in place for a group's last pixel */
+    static const unsigned long pen_bits[16] = {
+        0x00000000, 0x01000000, 0x00010000, 0x01010000,
+        0x00000100, 0x01000100, 0x00010100, 0x01010100,
+        0x00000001, 0x01000001, 0x00010001, 0x01010001,
+        0x00000101, 0x01000101, 0x00010101, 0x01010101};
+    unsigned long at[2][8]; /* pens a and b, ready for each pixel */
+    short i, k;
 
-    for (t = 0; t < 16; ++t)
-    {
-        unsigned char lwb = 0, upb = 0;
-        short c, col = -1;
-        unsigned long pdata = 0;
-
-        for (c = 0; c < 16; ++c)
-        {
-            upb += weights[c];
-            if (t >= lwb && t < upb)
-            {
-                col = c;
-                break;
-            }
-            lwb += weights[c];
-        }
-        if (col & 1)
-            pdata |= 0x01000000;
-        if (col & 2)
-            pdata |= 0x00010000;
-        if (col & 4)
-            pdata |= 0x00000100;
-        if (col & 8)
-            pdata |= 0x00000001;
-        plane[t] = pdata;
-    }
-    for (phase = 0; phase < 4; ++phase)
-    {
-        const unsigned char *bayer = bayer4[phase];
-        int px;
-
-        for (px = 0; px < 8; ++px)
-            c2p_table[phase][i][px] = plane[bayer[px & 3]] << (7 - px);
-        for (px = 0; px < 4; ++px)
-            c2p_2x_table[phase][i][px] = c2p_table[phase][i][px << 1] |
-                                         c2p_table[phase][i][(px << 1) + 1];
-        for (px = 0; px < 2; ++px)
-            c2p_4x_table[phase][i][px] = c2p_table[phase][i][px << 2] |
-                                         c2p_table[phase][i][(px << 2) + 1] |
-                                         c2p_table[phase][i][(px << 2) + 2] |
-                                         c2p_table[phase][i][(px << 2) + 3];
-    }
+    for (i = 0; i < 256; ++i)
     {
         unsigned long *w = (unsigned long *)(C2P_WIDE + (short)(i << 8));
+        unsigned long *pairs = w + 32;
+        const unsigned char *bayer = bayer4[0];
+        const unsigned char a_below = (unsigned char)(16 - mix256[i][1]);
+        unsigned long a = pen_bits[mix256[i][0] >> 4];
+        unsigned long b = pen_bits[mix256[i][0] & 15];
+        short phase;
 
-        for (phase = 0; phase < 4; ++phase)
+        for (k = 0; k < 8; ++k)
         {
-            int px;
+            at[0][k] = a;
+            at[1][k] = b;
+            a += a;
+            b += b;
+        }
+        for (phase = 0; phase < 4; ++phase, bayer += 4)
+        {
+            const unsigned long *p0 = at[bayer[0] >= a_below];
+            const unsigned long *p1 = at[bayer[1] >= a_below];
+            const unsigned long *p2 = at[bayer[2] >= a_below];
+            const unsigned long *p3 = at[bayer[3] >= a_below];
+            unsigned long v, u;
 
-            for (px = 0; px < 8; ++px)
-                w[(phase << 3) + px] = c2p_table[phase][i][px];
-            for (px = 0; px < 4; ++px)
-                w[32 + (phase << 2) + px] = c2p_2x_table[phase][i][px];
+            *w++ = v = p0[7];
+            *w++ = u = p1[6];
+            *pairs++ = v | u;
+            *w++ = v = p2[5];
+            *w++ = u = p3[4];
+            *pairs++ = v | u;
+            *w++ = v = p0[3];
+            *w++ = u = p1[2];
+            *pairs++ = v | u;
+            *w++ = v = p2[1];
+            *w++ = u = p3[0];
+            *pairs++ = v | u;
         }
     }
+    zoom_tables_made = 0;
+}
+
+/* The zooms' tables: a pixel two and four wide. */
+static void c2p_zoom_tables(void)
+{
+    int i, phase, px;
+
+    if (zoom_tables_made)
+        return;
+    zoom_tables_made = 1;
+    for (i = 0; i < 256; ++i)
+        for (phase = 0; phase < 4; ++phase)
+        {
+            const unsigned long *w = (const unsigned long *)(C2P_WIDE_PAIRS(phase) + (short)(i << 8));
+
+            for (px = 0; px < 4; ++px)
+                c2p_2x_table[phase][i][px] = w[px];
+            c2p_4x_table[phase][i][0] = w[0] | w[1];
+            c2p_4x_table[phase][i][1] = w[2] | w[3];
+        }
 }
 
 static void c2p_1x_lorez(register unsigned char *out, const unsigned char *in, unsigned short pixels, const unsigned char *table)
@@ -1171,52 +1237,106 @@ void atari_c2p_set_fast_mode(int enable)
 
 /* The colours atari_c2p_set_palette was last given, 0..255 a channel. */
 static unsigned char last_colors[256 * 3];
+static int pen_colour_made; /* atari_c2p_screen_to_chunky's */
 
-void atari_c2p_screen_to_chunky(const unsigned char *screen, unsigned char *chunky,
-                                int x, int y, int w, int h)
+/* Each of the 16 shown colours as the nearest of the 256, for the high and
+ * the low nibble of a byte of two pens; worked out once a palette. */
+static unsigned char pen_high[256], pen_low[256];
+
+static void make_pen_colours(void)
 {
-    unsigned char pen_colour[16];
-    int pen, i, row, col;
+    int pen, i;
 
-#if ATARI_EIGHT
-    if (atari_eight)
-    {
-        atari_eight_to_chunky(chunky, x, y, w, h);
-        c2p_invalidate_dirty_cache();
-        return;
-    }
-#endif
-    /* Each of the 16 shown colours as the nearest of the 256. */
     for (pen = 0; pen < 16; ++pen)
     {
-        long best = 0x7fffffffL;
-        for (i = 0; i < 256; ++i)
+        const short r = palette16[pen].r, g = palette16[pen].g, b = palette16[pen].b;
+        const unsigned char *c = last_colors;
+        unsigned long best = 0xffffffffUL;
+        unsigned char colour = 0;
+
+        for (i = 0; i < 256; ++i, c += 3)
         {
-            const long dr = (long)last_colors[i * 3] - palette16[pen].r;
-            const long dg = (long)last_colors[i * 3 + 1] - palette16[pen].g;
-            const long db = (long)last_colors[i * 3 + 2] - palette16[pen].b;
-            const long d = dr * dr + dg * dg + db * db;
+            const short dr = (short)(c[0] - r), dg = (short)(c[1] - g), db = (short)(c[2] - b);
+            unsigned long d = (unsigned long)((long)dg * dg);
+
+            if (d >= best)
+                continue;
+            d += (unsigned long)((long)dr * dr) + (unsigned long)((long)db * db);
             if (d < best)
             {
                 best = d;
-                pen_colour[pen] = (unsigned char)i;
+                colour = (unsigned char)i;
             }
         }
-    }
-    for (row = y; row < y + h; ++row)
-    {
-        const unsigned short *line = (const unsigned short *)(screen + row * 160);
-        unsigned char *out = chunky + row * 320;
-        for (col = x; col < x + w; ++col)
+        for (i = 0; i < 16; ++i)
         {
-            const unsigned short *group = line + ((col >> 4) << 2);
-            const int bit = 15 - (col & 15);
-            const int p = ((group[0] >> bit) & 1) | (((group[1] >> bit) & 1) << 1) |
-                          (((group[2] >> bit) & 1) << 2) | (((group[3] >> bit) & 1) << 3);
-            out[col] = pen_colour[p];
+            pen_high[(pen << 4) | i] = colour;
+            pen_low[(i << 4) | pen] = colour;
         }
     }
+    pen_colour_made = 1;
+}
+
+/* The even columns of a row of groups of 16 pixels, or the odd ones: the
+ * four planes' bits become two words of four pens. */
+static void pens_to_row(const unsigned long *src, unsigned char *out, int groups, int odd)
+{
+    const unsigned char *high = pen_high, *low = pen_low;
+
+    out += odd;
+    for (; groups > 0; --groups, src += 2, out += 16)
+    {
+        unsigned long a = src[0], b = src[1];
+        unsigned short x, y, m, n;
+
+        if (odd)
+        {
+            a += a;
+            b += b;
+        }
+        a &= 0xAAAAAAAAUL;
+        b &= 0xAAAAAAAAUL;
+        x = (unsigned short)((unsigned short)((unsigned short)(a >> 16) >> 1) | (unsigned short)a);
+        y = (unsigned short)((unsigned short)((unsigned short)(b >> 16) >> 1) | (unsigned short)b);
+        m = (unsigned short)(((x >> 2) & 0x3333) | (y & 0xCCCC)); /* columns 0, 4, 8, 12 */
+        n = (unsigned short)((x & 0x3333) | ((y & 0x3333) << 2)); /* 2, 6, 10, 14 */
+        out[8] = high[(unsigned char)m];
+        out[12] = low[(unsigned char)m];
+        m >>= 8;
+        out[0] = high[m];
+        out[4] = low[m];
+        out[10] = high[(unsigned char)n];
+        out[14] = low[(unsigned char)n];
+        n >>= 8;
+        out[2] = high[n];
+        out[6] = low[n];
+    }
+}
+
+void atari_c2p_screen_to_chunky(const unsigned char *screen, unsigned char *chunky,
+                                int x, int y, int w, int h, int step)
+{
+    const int g = x >> 4, groups = ((x + w + 15) >> 4) - g;
+    int row;
+
     c2p_invalidate_dirty_cache();
+#if ATARI_EIGHT
+    if (atari_eight)
+    {
+        atari_eight_to_chunky(chunky, x, y, w, h, step);
+        return;
+    }
+#endif
+    if (!pen_colour_made)
+        make_pen_colours();
+    screen += (unsigned long)(unsigned short)y * 160U + (g << 3);
+    chunky += (unsigned long)(unsigned short)y * 320U + (g << 4);
+    for (row = 0; row < h; row += step, screen += 160 * step, chunky += 320 * step)
+    {
+        pens_to_row((const unsigned long *)screen, chunky, groups, 0);
+        if (step == 1)
+            pens_to_row((const unsigned long *)screen, chunky, groups, 1);
+    }
 }
 
 void atari_c2p_set_palette(const unsigned char *colors)
@@ -1230,6 +1350,9 @@ void atari_c2p_set_palette(const unsigned char *colors)
     static int force_bright_palette = 0;
 #endif
 
+    if (blank_state)
+        blank_state = 2;
+
     for (i = 0; i < 256 * 3; ++i)
     {
         if (colors[i] > maxv)
@@ -1242,6 +1365,7 @@ void atari_c2p_set_palette(const unsigned char *colors)
         colors = scaled;
     }
     memcpy(last_colors, colors, sizeof(last_colors));
+    pen_colour_made = 0;
 
     for (i = 0; i < 256 * 3; ++i)
     {
@@ -1305,8 +1429,7 @@ void atari_c2p_set_palette(const unsigned char *colors)
     }
     install_st_palette(stpalette);
 
-    for (i = 0; i < 256; ++i)
-        c2p_color_tables(weights256[i], i);
+    c2p_color_tables();
 }
 
 int atari_hud_dirty = 1;
@@ -1554,6 +1677,8 @@ static void eight_box(const unsigned char *in, int g0, int g1, int y, int h, int
     const unsigned char *src = in + 320 * y + x;
     unsigned char *old = prev_chunky + 320 * y + x;
 
+    ATARI_BENCH_TILES(((long)w * h + 127) >> 7);
+
     if (fresh && eight_pairs_on)
     {
         eight_pairs(in, g0, g1, y, h);
@@ -1596,6 +1721,7 @@ static void eight_screen(const unsigned char *in)
     const unsigned long *a = (const unsigned long *)in;
     const unsigned long *b = (const unsigned long *)prev_chunky;
     int y, bg0 = 0, bg1 = 0, by = 0, bh = 0, bfresh = 0; /* the box so far */
+    int boxes = 0;
 
     eight_last_skip0 = eight_skip0;
     eight_last_skip1 = eight_skip1;
@@ -1662,12 +1788,14 @@ static void eight_screen(const unsigned char *in)
                 bg1 = g1;
                 by = y;
                 bfresh = fresh;
+                boxes++;
             }
             bh++;
         }
     }
     if (bh)
         eight_box(in, bg0, bg1, by, bh, bfresh);
+    c2p_idle = boxes == 0;
     prev_chunky_valid = 1;
     sx0 = lx0;
     sx1 = lx1;
@@ -1835,12 +1963,16 @@ void atari_c2p_screen(unsigned char *out, const unsigned char *in, int zoom, int
         eight_zoom(in, zoom, center_x, center_y, view_x, view_y, view_x + view_w,
                    view_y + view_h, protect_top, protect_bottom))
     {
+        ++atari_c2p_changes;
         lx1 = lx0;
         return;
     }
 #endif
+    c2p_idle = 0;
     c2p_screen(out, in, zoom, center_x, center_y, view_x, view_y, view_w, view_h,
                protect_top, protect_bottom);
+    if (!c2p_idle)
+        ++atari_c2p_changes;
     lx1 = lx0; /* the renderer says so again for the next frame, or not */
 }
 
@@ -1896,6 +2028,9 @@ static void c2p_screen(unsigned char *out, const unsigned char *in, int zoom, in
 
     if (view_w <= 0 || view_h <= 0)
         zoom = 1;
+
+    if (zoom > 1 || c2p_fast_mode)
+        c2p_zoom_tables();
 
     if (c2p_fast_mode && x0 == 0 && y0 == 0 && view_w == 320 && view_h == 200)
     {
@@ -1987,6 +2122,7 @@ static void c2p_screen(unsigned char *out, const unsigned char *in, int zoom, in
                 return;
         }
 #endif
+        ATARI_BENCH_TILES(500);
         for (line = 0; line < 200; ++line)
             c2p_1x_lorez(out + 160 * line, in + 320 * line, 320, C2P_WIDE_1X(line & 3));
 #if ATARI_C2P_DIRTY_TILES
@@ -2250,4 +2386,189 @@ full_1x:
     memcpy(prev_chunky, in, 320 * 200);
     prev_chunky_valid = 1;
 #endif
+}
+
+/* ------------------------------------------------------------------ */
+/* The menus (atari_menubuf.c)                                          */
+/* ------------------------------------------------------------------ */
+
+/* `bytes` (a multiple of 40), as fast as a 68000 copies: 5 cycles a byte. */
+static void c2p_copy40(void *dst, const void *src, unsigned long bytes)
+{
+#if defined(__m68k__)
+    unsigned short loops = (unsigned short)(bytes / 40 - 1);
+
+    asm volatile(
+        "0:                                      \n\t"
+        "movem.l    (%[src])+,%%d1-%%d7/%%a2-%%a4 \n\t"
+        "movem.l    %%d1-%%d7/%%a2-%%a4,(%[dst]) \n\t"
+        "lea        40(%[dst]),%[dst]            \n\t"
+        "dbra.w     %[loops],0b                  \n\t"
+        : [dst] "+a"(dst), [src] "+a"(src), [loops] "+d"(loops)
+        :
+        : "d1", "d2", "d3", "d4", "d5", "d6", "d7", "a2", "a3", "a4", "memory", "cc");
+#else
+    memcpy(dst, src, bytes);
+#endif
+}
+
+int atari_c2p_picture_planes(void)
+{
+    return !atari_eight;
+}
+
+void atari_c2p_picture_make(const unsigned char *pic, unsigned char *planes, unsigned int *made)
+{
+    int line;
+
+    if (*made == last_palette_hash)
+        return;
+    for (line = 0; line < 200; ++line)
+        c2p_1x_lorez(planes + 160 * line, pic + 320 * line, 320, C2P_WIDE_1X(line & 3));
+    *made = last_palette_hash;
+}
+
+void atari_c2p_picture(unsigned char *out, unsigned char *in, const unsigned char *pic,
+                       unsigned char *planes, unsigned int *made)
+{
+    c2p_invalidate_dirty_cache();
+    lx1 = lx0;
+    atari_pair_base = NULL;
+#if ATARI_EIGHT
+    if (atari_eight)
+    {
+        atari_eight_convert(pic, 0, 0, 320, 200);
+        eight_last_skip0 = eight_last_skip1 = 0; /* the copy has every row */
+    }
+    else
+#endif
+    {
+        atari_c2p_picture_make(pic, planes, made);
+        c2p_copy40(out, planes, 32000);
+    }
+    c2p_copy40(in, pic, 64000);
+#if ATARI_C2P_DIRTY_TILES
+    c2p_copy40(prev_chunky, pic, 64000);
+    prev_chunky_valid = 1;
+#endif
+}
+
+int atari_c2p_rows(unsigned char *out, unsigned char *in, const unsigned char *src, int pitch,
+                   int x, int y, int h, const unsigned char *g0, const unsigned char *g1)
+{
+#if ATARI_C2P_DIRTY_TILES
+    int shown = 0;
+    int b0 = 0, b1 = 0, by = 0, bh = 0; /* 256 colours: the box so far */
+    short i;
+
+    for (i = 0; i < h; ++i)
+    {
+        unsigned char g = g0[i];
+        const unsigned char end = g1[i];
+        const short line = (short)(y + i);
+        int first = -1, last = 0;
+        long off;
+        const unsigned long *s;
+        unsigned long *o, *n;
+
+        if (g >= end)
+            continue;
+        off = (long)(unsigned short)line * 320U + x + (g << 4);
+        s = (const unsigned long *)(src + (unsigned long)(unsigned short)i * (unsigned short)pitch +
+                                    (g << 4));
+        o = (unsigned long *)(prev_chunky + off);
+        n = (unsigned long *)(in + off);
+        do
+        {
+            const unsigned long *from;
+            unsigned char run;
+
+            if (s[0] == o[0] && s[1] == o[1] && s[2] == o[2] && s[3] == o[3])
+            {
+                s += 4;
+                o += 4;
+                n += 4;
+                continue;
+            }
+            run = g;
+            from = s;
+            for (;;)
+            {
+                unsigned long v;
+                v = *s++; *o++ = v; *n++ = v;
+                v = *s++; *o++ = v; *n++ = v;
+                v = *s++; *o++ = v; *n++ = v;
+                v = *s++; *o++ = v; *n++ = v;
+                if (g + 1 >= end ||
+                    (s[0] == o[0] && s[1] == o[1] && s[2] == o[2] && s[3] == o[3]))
+                    break;
+                ++g;
+            }
+            shown += g + 1 - run;
+            if (!atari_eight)
+                c2p_1x_lorez(out + (long)(unsigned short)line * 160U + (x >> 1) + (run << 3),
+                             (const unsigned char *)from, (unsigned short)((g + 1 - run) << 4),
+                             C2P_WIDE_1X(line & 3));
+            if (first < 0)
+                first = run;
+            last = g + 1;
+        } while (++g < end);
+#if ATARI_EIGHT
+        if (atari_eight && first >= 0)
+        {
+            /* the next row with the same groups changed joins the box */
+            if (bh && (first != b0 || last != b1 || line != by + bh))
+            {
+                atari_eight_convert(in, x + (b0 << 4), by, (b1 - b0) << 4, bh);
+                bh = 0;
+            }
+            if (!bh)
+            {
+                b0 = first;
+                b1 = last;
+                by = line;
+            }
+            ++bh;
+        }
+#endif
+    }
+#if ATARI_EIGHT
+    if (bh)
+        atari_eight_convert(in, x + (b0 << 4), by, (b1 - b0) << 4, bh);
+#endif
+    return shown;
+#else
+    (void)out; (void)in; (void)src; (void)pitch; (void)x; (void)y; (void)h; (void)g0; (void)g1;
+    return 0;
+#endif
+}
+
+void atari_columns_to_rows(unsigned char *dst, const unsigned char *src, int w, int h)
+{
+    const unsigned short eights = (unsigned short)(h >> 3), rest = (unsigned short)(h & 7);
+
+    for (; w > 0; --w, ++dst)
+    {
+        unsigned char *d = dst;
+        unsigned short n;
+
+        for (n = eights; n > 0; --n)
+        {
+            __asm__ volatile(
+                "move.b (%[src])+,(%[d])       \n\t"
+                "move.b (%[src])+,320(%[d])    \n\t"
+                "move.b (%[src])+,640(%[d])    \n\t"
+                "move.b (%[src])+,960(%[d])    \n\t"
+                "move.b (%[src])+,1280(%[d])   \n\t"
+                "move.b (%[src])+,1600(%[d])   \n\t"
+                "move.b (%[src])+,1920(%[d])   \n\t"
+                "move.b (%[src])+,2240(%[d])   \n\t"
+                "lea    2560(%[d]),%[d]        \n\t"
+                : [src] "+a"(src), [d] "+a"(d)
+                :
+                : "memory", "cc");
+        }
+        for (n = rest; n > 0; --n, d += 320)
+            *d = *src++;
+    }
 }

@@ -40,7 +40,7 @@ To achieve this, optimisations include:
 - Low detail (the default) draws the sky, floors, ceilings and railings at half width, as it does the walls
 - Static intro screens
 - Optional 2x or 4x game area zoom for small view sizes (`ViewZoom 1` in `CONFIG.ROT`)
-- Event-driven menus
+- Menus drawn a piece at a time, only what a key changes, straight to the screen
 - Optimised keyboard input handling
 - Blitter chip HUD updates (if available)
 - Skip precache, fades, fizzle, advanced lighting

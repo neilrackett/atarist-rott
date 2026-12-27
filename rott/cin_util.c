@@ -79,8 +79,10 @@ void CinematicSetPalette (byte *pal)
    static byte lastpal[768];
    static boolean has_last = false;
 
+#if !defined(ATARI_NATIVE) // VL_SetPalette sees to it, and to a blank screen
    if (has_last && memcmp(lastpal, pal, 768) == 0)
       return;
+#endif
 
    memcpy(lastpal, pal, 768);
    has_last = true;

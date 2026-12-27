@@ -143,10 +143,11 @@ int     DetailLevel      = 0;         // LOW DETAIL
 boolean AutoDetailOn     = false;
 int     DoubleClickSpeed = 20;
 boolean BobbinOn         = false;
-int     Menuflipspeed    = 15;
 #if defined(ATARI_NATIVE)
+int     Menuflipspeed    = 5;         // at once: no turning panel
 int     DetailLevel      = 0;         // LOW DETAIL
 #else
+int     Menuflipspeed    = 15;
 int     DetailLevel      = 2;         // HI DETAIL
 #endif
 #endif
@@ -567,8 +568,16 @@ boolean ParseConfigFile (void)
       ReadBoolean("FullScreen", &sdl_fullscreen);
       
       // Read in resolution
+#if defined(ATARI_NATIVE)
+      {
+      int always;
+      ReadInt("ScreenWidth", &always);
+      ReadInt("ScreenHeight", &always);
+      }
+#else
       ReadInt("ScreenWidth", &iGLOBAL_SCREENWIDTH);
       ReadInt("ScreenHeight", &iGLOBAL_SCREENHEIGHT);
+#endif
 
       // Read in ViewSize
 

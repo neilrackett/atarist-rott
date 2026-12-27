@@ -90,7 +90,6 @@ Current Makefile Defaults
 - `ATARI_MAX_CATCHUP_STEPS=0`
 - `ATARI_CATCHUP_POLL_INTERVAL=4`
 - `ATARI_MENU_CURSOR_DELAY_TICS=0`
-- `ATARI_MENU_EVENT_DRIVEN=1`
 - `ATARI_SKIP_PRECACHE=1`
 - `ATARI_SKIP_FADES=1`
 - `ATARI_SKIP_LIGHTLEVEL=1`
@@ -479,14 +478,75 @@ Performance Notes
   first lookup); the precache list's duplicate check is a bit a lump
   (`rt_ted.c`); `DrawTiledRegion` copies rows; a palette change works out
   each colour's dither once (`c2p_color_tables`). E1L1, EmuMD: Mega STE
-  61 -> 8.4 s, 8MHz over 100 -> 15 s. What's left is the setup functions'
+  61 -> 8.4 s, 8MHz over 100 -> 15 s (12.7 s since the screens round play
+  were gone through, below). What's left is the setup functions'
   own passes over the map.
 - Mega STE speed (`rott/atari_megaste.c`): set only bits 0-1 of
   `$FFFF8E21`, read-modify-write, as STDL does; a bare `0x03` clears bits
   the control panel sets, and Hatari can't show the difference.
-- Menu responsiveness depends heavily on event-driven menu path.
 - Disabling expensive effects has a larger impact than minor micro-optimizations.
 - `ATARI_NOIR=1` is available for grayscale palette testing and can help performance experiments.
+
+Menus and the other screens round play (native build)
+
+- What a key costs outside play is what is drawn for it, and a whole
+  picture is about 360ms of conversion at 8MHz: so draw only what changed,
+  once, and nothing on a timer. `tools/bench/menubench.sh` measures it.
+- The menu panel is `rott/atari_menubuf.c`, in place of rt_build.c's
+  rotating buffer: a 288x158 panel at x 16 to 303 (two pixels left of
+  ROTT's, so it is whole groups of 16), copied from a cached scene (the
+  backdrop, the empty plane and their bitplanes) and drawn on in place.
+  Each draw notes the groups it touched and `RefreshMenuBuf` converts
+  those, straight to the screen; the whole picture only when something
+  else has been shown since (`atari_c2p_changes`). `RefreshMenuBuf(0)`
+  with nothing changed is free, and no longer moves `tics`: time waits
+  round it by `GetTicCount()`, not by adding up `tics`.
+- The panel turns from menu to menu only with Menu Flip Speed above 5,
+  its default on the native build (`Menuflipspeed`).
+- Keys: one press, one step. `ReadAnyControl` and the menu loops take
+  presses from the keyboard queue in order, so typing ahead works; a held
+  direction repeats after 12 tics (`MENU_REPEAT_WAIT`). Nothing waits for a
+  key to come up (`WaitKeyUp`) or for a tic to pass, and a screen that a key
+  ends takes that key out of the queue (`IN_UpdateKeyboard`), or the next
+  menu sees it too.
+- A new picture with a new palette: `atari_c2p_blank` darkens the screen
+  with the colour registers, the picture is drawn and converted, and
+  `atari_c2p_unblank` (after every conversion) shows it in its own
+  colours. A palette set while blank waits for that. So never flip a
+  picture before its palette is set.
+- While a title is up the menu is got ready (`ATARI_MenuPrepare`,
+  `ScanForSavedGames`), so a key brings it at once. The disk is looked at
+  for saved games once; later saves keep the list up to date. A slot's name
+  and picture come from the file's header alone (`ReadSavedHeader`).
+- The pause picture is drawn once, not over and over (but with the
+  Accelerator, or the Help overlay on). The map is redrawn only when it
+  moves. Loading a game goes straight to play: no zoom out of its picture
+  (`ATARI_SKIP_FIZZLE`). A game ended from the menu goes straight to Game
+  Over (`atari_game_ended`), not through the death sequence.
+- A saved game's picture with the Accelerator is read back off the ST's
+  screen (`ATARI_MD_ViewToChunky`, step 2: every other column and row), as
+  the chunky screen has no view then.
+- `iGLOBAL_SCREENWIDTH` and `_HEIGHT` are constants, 320 and 200, on the
+  native build; `W_CheckNumForName` remembers the last 32 names by address.
+- `PrepareBackground`/`DrawBackground` (credits, end of an episode) took
+  400 rows of a 200-row screen on both Atari builds and put back, each
+  frame, the 64,000 bytes of variables after it: on a TT the clock was among
+  them and the credits never ended. `BACKGROUNDROWS` is the screen's.
+- `ATARI_MENU_BENCH=1` builds type a script of keys, each once the game is
+  quiet, and write `MENU.TXT` (every key, sound, read and update with its
+  time) and `Mnn.RAW` (the screen before key nn). `menubench.sh NAME
+  MACHINE BUILDDIR [PARTS]` runs it: 1 the titles, 2 the menus, 3 saving,
+  loading and the map, 4 pausing, help, ending a game, the titles left alone
+  and quitting; `menubench.py RUN [RUN2]` prints the times, or two runs
+  side by side with the screens that differ. `MDFW=x.mdfw` gives it the
+  Accelerator.
+- Before and after (Hatari, STE at 8MHz, no Accelerator, ms from the key to
+  the last of the screen): a cursor step 1,100 -> 100; a menu opened or
+  left 2,400-3,400 -> 340-470; the title to the menu 2,350 -> 460; the quit
+  box 2,440 -> 285; a letter of a saved game's name 1,000 -> 15; writing it
+  4,160 -> 2,150; from play to the menu 3,265 -> 1,745, a frame of play
+  (1.1s) among it; from choosing a saved game to playing it 19.3 -> 10.4s.
+  A TT (2+4MB): a cursor step 10, a menu 25-70. No real machine has run it.
 
 Testing Workflow (Hatari Mega STE)
 

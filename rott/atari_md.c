@@ -1641,11 +1641,11 @@ static void copy_ready(unsigned char *screen) {
   md_shown_h = h;
 }
 
-void ATARI_MD_ViewToChunky(unsigned char *chunky) {
+void ATARI_MD_ViewToChunky(unsigned char *chunky, int step) {
   if (!atari_md_active || md_shown_w <= 0) return;
   ATARI_MD_BlitWait();
   atari_c2p_screen_to_chunky((const unsigned char *)Physbase(), chunky, md_shown_x,
-                             md_shown_y, md_shown_w, md_shown_h);
+                             md_shown_y, md_shown_w, md_shown_h, step);
 }
 
 /* ------------------------------------------------------------------ */
@@ -1846,7 +1846,7 @@ void ATARI_MD_AutotestShot(int frame) {
     /* 256 colours: SHOTnnn.P8, the 768 bytes of the colours and the
      * screen read back out of its planes, 320x200, a byte a pixel. */
     static unsigned char back[320 * 200];
-    atari_eight_to_chunky(back, 0, 0, 320, 200);
+    atari_eight_to_chunky(back, 0, 0, 320, 200, 1);
     sprintf(name, "SHOT%03d.P8", frame);
     fh = Fcreate(name, 0);
     if (fh < 0) return;

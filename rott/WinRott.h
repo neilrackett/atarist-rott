@@ -5,8 +5,14 @@
 
 //husk at rette i winrott.c
 
+#if defined(ATARI_NATIVE)
+/* Always, so loops over the screen needn't look it up for every pixel. */
+#define iGLOBAL_SCREENWIDTH 320
+#define iGLOBAL_SCREENHEIGHT 200
+#else
 extern int iGLOBAL_SCREENWIDTH;//bna val 800
 extern int iGLOBAL_SCREENHEIGHT;//bna val 600
+#endif
 extern int iGLOBAL_SCREENBWIDE ;
 extern int iG_SCREENWIDTH;// default screen width in bytes
 

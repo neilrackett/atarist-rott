@@ -32,6 +32,9 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
 #include <string.h>
 #include <stdio.h>
 #include <ctype.h>
+#ifdef __MINT__
+#include <unistd.h>
+#endif
 
 #include "rt_def.h"
 #include "rt_main.h"
@@ -3227,6 +3230,9 @@ void CheckHighScore (long score, word other, boolean INMENU)
    HighScore   myscore;
    int         level;
 
+#if defined(ATARI_NATIVE)
+   if (!INMENU || screenfaded) // from a menu nothing is dark
+#endif
    MenuFadeIn();
    if (!INMENU)
       SetupMenuBuf ();
@@ -3298,7 +3304,15 @@ void CheckHighScore (long score, word other, boolean INMENU)
          }
       else
          {
+#if defined(ATARI_NATIVE)
+         // by the clock: a menu that has not changed is not drawn, and it was
+         // the drawing that counted tics
+         const int until = GetTicCount () + 150;
+
+         while (GetTicCount () <= until)
+#else
          for( i = 0; i <= 150; i += tics )
+#endif
             {
             RefreshMenuBuf (0);
             if (IN_CheckAck ())
@@ -3307,6 +3321,9 @@ void CheckHighScore (long score, word other, boolean INMENU)
                }
             }
          }
+#if defined(ATARI_NATIVE)
+      IN_UpdateKeyboard (); // the key is this one's: not the next menu's too
+#endif
       }
 
    if (INMENU)
@@ -3647,7 +3664,9 @@ void LevelCompleted
       }
 
    BkPic = ( pic_t * )W_CacheLumpName( "mmbk", PU_CACHE, Cvt_pic_t, 1 );
+#if !defined(ATARI_NATIVE) // it is there already
    VWB_DrawPic( 0, 0, BkPic );
+#endif
 
    CheckHolidays();
    CurrentFont = smallfont;
@@ -4594,6 +4613,11 @@ boolean ZoomDeathOkay ( void )
 #define DEATHROTATE 6
 
 extern boolean dopefish;
+#if defined(ATARI_NATIVE)
+boolean atari_game_ended = false; // from the menu (EndGameStuff): nobody died
+#else
+#define atari_game_ended false
+#endif
 void Died (void)
 {
    long  dx,dy;
@@ -4610,7 +4634,7 @@ void Died (void)
    // renderer, but cost the ST little when the Multi-device draws the view
    // (the effects then start from its last frame: ATARI_MD_ViewToChunky).
    const boolean atari_skip_death_camera =
-      atari_skip_death_transition && !ATARI_MD_Active();
+      atari_skip_death_transition && (!ATARI_MD_Active() || atari_game_ended);
    const boolean atari_skip_death_effects = atari_skip_death_camera;
 #else
    const boolean atari_skip_death_transition = false;
@@ -4807,7 +4831,7 @@ player->yzangle=0;
          CalcTics ();
          } while (da>0);
       }
-   else
+   else if (!atari_game_ended)
       {
       DrawFullSky();
       FlipPage();
@@ -4831,6 +4855,8 @@ player->yzangle=0;
       )
       locplayerstate->lives--;
 
+   if (!atari_game_ended) // (and its level is gone)
+      {
    if (pstate->falling==false)
       {
       ThreeDRefresh ();
@@ -4838,6 +4864,10 @@ player->yzangle=0;
 
    FlipPage();
    FlipPage();
+      }
+#if defined(ATARI_NATIVE)
+   atari_game_ended = false;
+#endif
 
    if (locplayerstate->lives > -1)
    {
@@ -4850,7 +4880,7 @@ player->yzangle=0;
       // has the sky there already, from DrawFullSky.)
       if (!atari_skip_death_effects && ATARI_MD_Active() &&
           (pstate->falling==false) && (rng < 192))
-         ATARI_MD_ViewToChunky ((byte *)bufferofs);
+         ATARI_MD_ViewToChunky ((byte *)bufferofs, 1);
 #endif
       if (atari_skip_death_effects)
          {
@@ -4909,7 +4939,7 @@ player->yzangle=0;
       rng=RandomNumber("Died",0);
 #if defined(ATARI_NATIVE) && ATARI_MD_RENDER
       if (!atari_skip_death_effects && ATARI_MD_Active() && (rng < 64 || rng >= 128))
-         ATARI_MD_ViewToChunky ((byte *)bufferofs);
+         ATARI_MD_ViewToChunky ((byte *)bufferofs, 1);
 #endif
       if (!atari_skip_death_effects)
          {
@@ -5013,15 +5043,9 @@ void DoLoadGameAction (void)
 
 long DoCheckSum (byte *source, int size, long csum)
 {
-   int i;
-   long checksum;
-
-   checksum = csum;
-
-   for (i = 0; i < size; i++)
-      checksum=updatecrc(checksum,*(source+i));
-
-   return checksum;
+   if (size <= 0)
+      return csum;
+   return UpdateCRCBlock(csum,source,size);
 }
 
 //******************************************************************************
@@ -5170,7 +5194,9 @@ boolean SaveTheGame (int num, gamestorage_t * game)
 
    // Open the savegame file
    
+#if !defined(ATARI_NATIVE) // (TOS would write it over the menu)
    printf("filename = '%s'\n",filename);
+#endif
 
    savehandle = SafeOpenWrite (filename);
 
@@ -5772,20 +5798,20 @@ boolean LoadTheGame (int num, gamestorage_t * game)
 
 //******************************************************************************
 //
-// GetSavedMessage ()
+// ReadSavedHeader ()
 //
-// Expects message to be premalloced
+// The first `size` bytes of a saved game's header: all that a list of them
+// or its picture wants, not the whole file (57K or so).
 //
 //******************************************************************************
 
-void GetSavedMessage (int num, char * message)
+static void ReadSavedHeader (int num, void * header, int size)
 {
-   gamestorage_t game;
    char   loadname[45]="rottgam0.rot";
    char   filename[128];
-   byte   * loadbuffer;
-   byte   * bufptr;
-   int    size;
+   char   tag[4];
+   byte   * bufptr = (byte *)&tag[0];
+   int    handle;
 
    if (num>15 || num<0)
       Error("Illegal Load game value=%d\n",num);
@@ -5797,20 +5823,30 @@ void GetSavedMessage (int num, char * message)
 
    GetPathFromEnvironment( filename, ApogeePath, loadname );
 
-   // Load the file
+   memset(tag,0,sizeof(tag));
+   memset(header,0,size);
+   handle = SafeOpenRead (filename);
+   read(handle,tag,sizeof(tag));
+   LoadTag(&bufptr,"ROTT",sizeof(tag));
+   read(handle,header,size);
+   close (handle);
+}
 
-   size=LoadFile(filename,(void **)&loadbuffer);
-   bufptr=loadbuffer;
+//******************************************************************************
+//
+// GetSavedMessage ()
+//
+// Expects message to be premalloced
+//
+//******************************************************************************
 
-   size=4;
-   LoadTag(&bufptr,"ROTT",size);
+void GetSavedMessage (int num, char * message)
+{
+   char text[sizeof(((gamestorage_t *)0)->message)+1]; // its first field
 
-   // Load in header
-
-   size=sizeof(game);
-   memcpy(&game,bufptr,size);
-   strcpy(message,game.message);
-   SafeFree(loadbuffer);
+   ReadSavedHeader(num,text,sizeof(text)-1);
+   text[sizeof(text)-1]='\0';
+   strcpy(message,text);
 }
 
 //******************************************************************************
@@ -5823,35 +5859,7 @@ void GetSavedMessage (int num, char * message)
 
 void GetSavedHeader (int num, gamestorage_t * game)
 {
-   char   loadname[45]="rottgam0.rot";
-   char   filename[128];
-   byte   * loadbuffer;
-   byte   * bufptr;
-   int    size;
-
-   if (num>15 || num<0)
-      Error("Illegal Load game value=%d\n",num);
-
-   // Create the proper file name
-
-   itoa(num,&loadname[7],16);
-   loadname[8]='.';
-
-   GetPathFromEnvironment( filename, ApogeePath, loadname );
-
-   // Load the file
-
-   size=LoadFile(filename, (void **)&loadbuffer);
-   bufptr=loadbuffer;
-
-   size=4;
-   LoadTag(&bufptr,"ROTT",size);
-
-   // Load in header
-
-   size=sizeof(*game);
-   memcpy(game,bufptr,size);
-   SafeFree(loadbuffer);
+   ReadSavedHeader(num,game,sizeof(*game));
 }
 
 

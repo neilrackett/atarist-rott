@@ -65,21 +65,26 @@ byte * intensitytable;
 // LOCAL VARIABLES
 
 static byte * menubuf;
+#if !defined(ATARI_NATIVE)
 static byte * menubuffers[2];
 static char menutitles[2][40];
 static int alternatemenubuf=0;
+#endif
 static int titleshade=16;
 static int titleshadedir=1;
 static int titleyoffset=0;
 static char titlestring[40]="\0";
+#if !defined(ATARI_NATIVE)
 static int readytoflip;
 static boolean MenuBufStarted=false;
-#if defined(ATARI_NATIVE)
-int ATARI_MenuActive(void) { return MenuBufStarted; }
 #endif
 static int mindist=0x2700;
 static boolean BackgroundDrawn=false;
-#if defined(__MINT__)
+#if defined(ATARI_NATIVE)
+// The panel, what is drawn on it and its refresh are atari_menubuf.c's: here
+// is the wall it turns round on.
+#include "atari_menubuf.h"
+#elif defined(__MINT__)
 static boolean atari_menu_dirty = false;
 
 static void ATARI_MenuMarkDirty(void)
@@ -92,7 +97,9 @@ static void ATARI_MenuMarkDirty(void)
 
 static plane_t planelist[MAXPLANES],*planeptr;
 
+#if !defined(ATARI_NATIVE)
 static int StringShade=16;
+#endif
 
 extern void (*USL_MeasureString)(const char *, int *, int *, font_t *);
 
@@ -423,6 +430,7 @@ void DrawTransformedPlanes ( void )
 }
 
 
+#if !defined(ATARI_NATIVE)
 //******************************************************************************
 //
 // ClearMenuBuf
@@ -462,13 +470,15 @@ void ShutdownMenuBuf ( void )
       SetViewSize(viewsize);
 }
 
+#endif // !ATARI_NATIVE
+
 //******************************************************************************
 //
-// SetupMenuBuf
+// SetupMenuPlanes
 //
 //******************************************************************************
 
-void SetupMenuBuf ( void )
+static void SetupMenuPlanes ( void )
 {
 #define SRCH 148
 #define SRCW 258
@@ -478,22 +488,14 @@ void SetupMenuBuf ( void )
 #define PLANEY (0x40000)
 #define PLANEW2 (0x5a827)
 
-   if (MenuBufStarted==true)
-      return;
-   MenuBufStarted=true;
-
    // No top offsets like in game
 
    centery=100;
    centeryfrac=centery<<16;
 
-   strcpy(titlestring,menutitles[0]);
-
    screenofs=0;
    viewwidth=320;
    viewheight=200;
-
-   alternatemenubuf=0;
 
    ResetPlaneptr();
    planeptr->texture=-1;
@@ -528,6 +530,24 @@ void SetupMenuBuf ( void )
    planeptr->origheight=TEXTUREHEIGHT;
    planeptr->texturewidth=TEXTUREWIDTH;
    NextPlaneptr();
+}
+
+#if !defined(ATARI_NATIVE)
+//******************************************************************************
+//
+// SetupMenuBuf
+//
+//******************************************************************************
+
+void SetupMenuBuf ( void )
+{
+   if (MenuBufStarted==true)
+      return;
+   MenuBufStarted=true;
+
+   strcpy(titlestring,menutitles[0]);
+   alternatemenubuf=0;
+   SetupMenuPlanes();
 
    menubuffers[0]=SafeMalloc(TEXTUREW*TEXTUREHEIGHT);
    menubuffers[1]=SafeMalloc(TEXTUREW*TEXTUREHEIGHT);
@@ -536,6 +556,7 @@ void SetupMenuBuf ( void )
    BackgroundDrawn=false;
    ATARI_MenuMarkDirty();
 }
+#endif // !ATARI_NATIVE
 
 
 //******************************************************************************
@@ -551,8 +572,10 @@ void PositionMenuBuf( int angle, int distance, boolean drawbackground )
    int width,height;
 
 
+#if !defined(ATARI_NATIVE)
    if (MenuBufStarted==false)
       Error("Called PositionMenuBuf without menubuf started\n");
+#endif
    CalcTics();
    SetupPlanes();
    if ((drawbackground==true) || (BackgroundDrawn==false))
@@ -580,6 +603,7 @@ void PositionMenuBuf( int angle, int distance, boolean drawbackground )
       }
 }
 
+#if !defined(ATARI_NATIVE)
 //******************************************************************************
 //
 // RefreshMenuBuf
@@ -609,11 +633,6 @@ void RefreshMenuBuf( int time )
          return;
       PositionMenuBuf(0, NORMALVIEW, true);
       atari_menu_dirty = false;
-#if defined(ATARI_NATIVE)
-      // A menu shown while dark (after a death, Died): fade it in.
-      if (atari_c2p_fade_amount())
-         atari_c2p_fade(0, 0, 0, 0, ATARI_FADE_VBLS);
-#endif
       return;
       }
 #endif
@@ -1406,6 +1425,8 @@ void DrawTMenuBufPropString (int px, int py, const char *string)
 }
 
 
+#endif // !ATARI_NATIVE
+
 //******************************************************************************
 //
 // MenuBufCPrintLine() - Prints a string centered on the current line and
@@ -1541,11 +1562,54 @@ void MenuTBufPrintLine (const char *s, int shade)
       Error("MenuBufCPrintLine() - String exceeds width");
 
    PrintX = WindowX;
+#if defined(ATARI_NATIVE)
+   ATARI_MenuStringShade(shade);
+#else
    StringShade=shade;
+#endif
    DrawTMenuBufPropString (PrintX, PrintY, s);
    PrintY += h;
 }
 
+#if defined(ATARI_NATIVE)
+/* The wall turned from one menu to the next, as FlipMenuBuf below does. */
+void ATARI_MenuTurnSetup(void)
+{
+   SetupMenuPlanes();
+}
+
+void ATARI_MenuTurn(byte *tex, const char *from, const char *to, void (*next)(byte *tex))
+{
+   int i,dh,h,y,dy,time,flip;
+
+   menubuf=tex;
+   strcpy(titlestring,from);
+   time=Menuflipspeed-5;
+   dh=(1024<<8)/time;
+   h=0;
+   dy=((MENUTITLEY*6)<<8)/time;
+   y=0;
+   flip=0;
+   titleyoffset=0;
+   for (i=0;i<time;i+=tics)
+      {
+      PositionMenuBuf(h>>8,NORMALVIEW,true);
+      h+=dh*tics;
+      y+=dy*tics;
+      titleyoffset=y>>8;
+      if ((h>=512<<8) && (flip==0))
+         {
+         MN_PlayMenuSnd (SD_MENUFLIP);
+         h=1536<<8;
+         dy=-dy;
+         next(tex);
+         strcpy(titlestring,to);
+         flip=1;
+         }
+      }
+   titleyoffset=0;
+}
+#else
 //******************************************************************************
 //
 // FlipMenuBuf
@@ -1608,6 +1672,7 @@ void FlipMenuBuf ( void )
    ATARI_MenuMarkDirty();
 #endif
 }
+#endif // ATARI_NATIVE
 
 
 

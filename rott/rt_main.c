@@ -34,6 +34,8 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
 #include <mint/osbind.h>
 #include "atari_eight.h"
 #include "atari_cpu.h"
+#include "atari_menubench.h"
+#include "atari_menubuf.h"
 #endif
 #if ATARI_SDL
 #include <signal.h>
@@ -445,8 +447,10 @@ int main (int argc, char *argv[])
 #endif
       }
 
+#if !defined(ATARI_NATIVE)
     iGLOBAL_SCREENWIDTH = 320;
     iGLOBAL_SCREENHEIGHT = 200;
+#endif
     
    SetRottScreenRes (iGLOBAL_SCREENWIDTH, iGLOBAL_SCREENHEIGHT);
    
@@ -568,6 +572,10 @@ int main (int argc, char *argv[])
       ServerLoop();
 
    VL_SetVGAPlaneMode();
+#if defined(ATARI_NATIVE) && (ATARI_MENU_BENCH > 0)
+   if (ATARI_MenuBenchStart())
+      NoWait = true;
+#endif
 #if defined(__MINT__)
    // The nr_ logo, over the palettes and tables worked out from here to the
    // first picture, which ends it; not on the way straight into a game or
@@ -1100,8 +1108,10 @@ void SetupWads( void )
                       ( (width == 640) && (height == 480) ) ||
                       ( (width == 800) && (height == 600) ) ) )
                {
+#if !defined(ATARI_NATIVE)
                  iGLOBAL_SCREENWIDTH  = width;
                  iGLOBAL_SCREENHEIGHT = height;
+#endif
                }
                else
                   printf("Invalid resolution parameter: %s\n", _argv[i]);
@@ -1501,9 +1511,11 @@ void GameLoop (void)
                      PlayMovie ("shartitl", true);
 
                   hold_end = GetTicCount() + (3 * VBLCOUNTER);
-                  while (GetTicCount() < hold_end)
+                  ScanForSavedGames();
+                  ATARI_MenuPrepare(); // so a key brings it at once
+                  while ((GetTicCount() < hold_end) && (!LastScan) &&
+                         (!IN_GetMouseButtons()))
                      IN_PumpEvents();
-                  LastScan = 0;
 
                   if (atari_first_title_menu_after_logo)
                      {
@@ -1585,11 +1597,7 @@ void GameLoop (void)
                   }
                NoWait = false;
 #if defined(ATARI_NATIVE)
-               /*
-               Avoid showing the previous title/logo frame while menu setup runs.
-               */
-               ClearGraphicsScreen();
-               VW_UpdateScreen();
+               // The title stays up until the menu takes its place.
                SetPalette(origpal);
 #else
                SwitchPalette(origpal,35);
@@ -2475,6 +2483,9 @@ void PlayLoop
 
    boolean canquit = true;
    int     quittime = 0;
+#if defined(ATARI_NATIVE)
+   boolean pauseshown = false; // the paused picture is up: nothing moves in it
+#endif
 
    wami(3);
 
@@ -2488,6 +2499,9 @@ void PlayLoop
 fromloadedgame:
 
    GamePaused = false;
+#if defined(ATARI_NATIVE)
+   atari_game_ended = false; // another began instead
+#endif
 
 	if ( loadedgame == false )
       {
@@ -2557,6 +2571,7 @@ fromloadedgame:
          {
          atari_bars_redraw = 0;
          DrawPlayScreen(true); /* and the clock's digits all drawn again */
+         pauseshown = false;
          }
       ATARI_BeginRenderFrame();
       const int render = 1;
@@ -2577,6 +2592,21 @@ fromloadedgame:
 
          atime = GetFastTics();
 
+#if defined(ATARI_NATIVE)
+         // Drawing it over and over is a frame's wait for the key that ends
+         // it. (The Accelerator's frames are quick, and it shows messages.)
+         if ( RefreshPause )
+            {
+            if (!GamePaused || !pauseshown || ATARI_StatsShown() || ATARI_MD_Active())
+               ThreeDRefresh();
+            pauseshown = GamePaused;
+            }
+         else
+            {
+            UpdateScreenSaver();
+            pauseshown = false;
+            }
+#else
          if ( RefreshPause )
             {
             if (render)
@@ -2584,6 +2614,7 @@ fromloadedgame:
             }
          else if (render)
             UpdateScreenSaver();
+#endif
          }
 	      else
 	         {
@@ -2717,6 +2748,9 @@ fromloadedgame:
             }
 
          ControlPanel( LastScan );
+#if defined(ATARI_NATIVE)
+         pauseshown = false;
+#endif
 
          // set detail level
          doublestep = 2 - DetailLevel;

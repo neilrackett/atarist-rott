@@ -82,8 +82,9 @@ int ATARI_MD_FinishUpdate(unsigned char *screen, const unsigned char *pixels);
 void ATARI_MD_BlitWait(void);
 
 /* The MD's last frame, from the screen into the chunky screen, for the
- * effects that work on that (RotateBuffer). */
-void ATARI_MD_ViewToChunky(unsigned char *chunky);
+ * effects that work on that (RotateBuffer); with step 2 only every other
+ * column and row, for a saved game's picture. */
+void ATARI_MD_ViewToChunky(unsigned char *chunky, int step);
 
 /* The automap is opening: fold what the MD has seen into mapseen[][]. */
 void ATARI_MD_SyncMapSeen(void);

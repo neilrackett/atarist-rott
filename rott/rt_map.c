@@ -117,10 +117,22 @@ void FixMapSeen( void )
 {
    int i;
    int j;
+#if defined(ATARI_NATIVE)
+   // Inside the map only a wall can change: pointers over the rest of it.
+   byte * seen;
+   word * tile;
+   #define NEXT_TILE seen+=MAPSIZE,tile+=MAPSIZE
+   #define ROW_START seen=&mapseen[0][j],tile=&tilemap[0][j]
+   #define MAY_CHANGE (!*seen && (*tile || i==0 || i==MAPSIZE-1 || j==0 || j==MAPSIZE-1))
+#else
+   #define NEXT_TILE 0
+   #define ROW_START 0
+   #define MAY_CHANGE (!mapseen[i][j])
+#endif
 
    for (j=0;j<MAPSIZE;j++)
-      for (i=0;i<MAPSIZE;i++)
-         if (!mapseen[i][j])
+      for (i=0,ROW_START;i<MAPSIZE;i++,NEXT_TILE)
+         if (MAY_CHANGE)
             {
             if (i==0 && ((mapseen[i][j+1] && j<MAPSIZE-1) || (mapseen[i][j-1] && j>0)) && mapseen[i+1][j])
                mapseen[i][j]=1;
@@ -900,6 +912,14 @@ void ShutdownMapper ( void )
       PollMouseMove();
 }
 
+// A key that has been acted on: waited for as it comes up or, where a press
+// is read once (ReadAnyControl, the native build), done with.
+#if defined(ATARI_NATIVE)
+#define MAP_KEYTAKEN(key) Keyboard[key]=0
+#else
+#define MAP_KEYTAKEN(key) while (Keyboard[key]) IN_UpdateKeyboard ()
+#endif
+
 /*
 =======================
 =
@@ -914,8 +934,11 @@ void DoMap (int cx, int cy)
    int dx;
    int dy;
    boolean done;
-   int quitkey;
+   int quitkey = sc_Tab;
    ControlInfo control;
+#if defined(ATARI_NATIVE)
+   int drawn = -1, drawnx = 0, drawny = 0;
+#endif
 
 #if defined(ATARI_NATIVE) && ATARI_MD_RENDER
    // MD/ROTT: the walls the Multi-device saw belong on the map too.
@@ -927,8 +950,7 @@ EnableScreenStretch();//bna++
 
    done=false;
 
-   while (Keyboard[sc_Tab])
-      IN_UpdateKeyboard ();
+   MAP_KEYTAKEN (sc_Tab);
    if (SpaceBallPresent && spaceballenabled)
       {
       while (GetSpaceBallButtons()) ;
@@ -945,7 +967,9 @@ EnableScreenStretch();//bna++
 
    while (done==false)
      {
+#if !defined(ATARI_NATIVE) // ReadAnyControl's: a press each time round, none missed
      IN_UpdateKeyboard ();
+#endif
      if ((Keyboard[sc_Tab]) || (Keyboard[sc_Escape]))
         {
         if (Keyboard[sc_Tab])
@@ -968,8 +992,18 @@ EnableScreenStretch();//bna++
      dy=0;
      if (mapscale==FULLMAP_SCALE)
         CalcTics();
+#if defined(ATARI_NATIVE)
+     else if (drawn==((mapscale<<8)|mapcolor) && drawnx==(x>>16) && drawny==(y>>16) &&
+              !(player->flags&FL_SHROOMS))
+        CalcTics(); // it is up already, and a key is seen at once
+#endif
      else
         {
+#if defined(ATARI_NATIVE)
+        drawn=(mapscale<<8)|mapcolor;
+        drawnx=x>>16;
+        drawny=y>>16;
+#endif
         DrawMap(x,y);
         DrawMapInfo ();
         FlipPage();
@@ -983,10 +1017,8 @@ EnableScreenStretch();//bna++
          (control.button1))
         {
         ChangeMapScale(&x, &y, mapscale+1);
-        while(Keyboard[sc_PgUp])
-           IN_UpdateKeyboard ();
-        while(Keyboard[sc_Plus])
-           IN_UpdateKeyboard ();
+        MAP_KEYTAKEN (sc_PgUp);
+        MAP_KEYTAKEN (sc_Plus);
         while(control.button1)
            ReadAnyControl (&control);
         }
@@ -995,10 +1027,8 @@ EnableScreenStretch();//bna++
          (control.button0))
         {
         ChangeMapScale(&x, &y, mapscale-1);
-        while(Keyboard[sc_PgDn])
-           IN_UpdateKeyboard ();
-        while(Keyboard[sc_Minus])
-           IN_UpdateKeyboard ();
+        MAP_KEYTAKEN (sc_PgDn);
+        MAP_KEYTAKEN (sc_Minus);
         while(control.button0)
            ReadAnyControl (&control);
         }
@@ -1018,15 +1048,13 @@ EnableScreenStretch();//bna++
         {
         if (mapcolor>0)
            mapcolor--;
-        while(Keyboard[sc_Comma])
-           IN_UpdateKeyboard ();
+        MAP_KEYTAKEN (sc_Comma);
         }
      if (Keyboard[sc_Period])
         {
         if (mapcolor<15)
            mapcolor++;
-        while(Keyboard[sc_Period])
-           IN_UpdateKeyboard ();
+        MAP_KEYTAKEN (sc_Period);
         }
      if (mapscale!=FULLMAP_SCALE)
         {
@@ -1060,6 +1088,10 @@ EnableScreenStretch();//bna++
         y=-(yscale<<15);
      }
 
+#if defined(ATARI_NATIVE)
+   // ShutdownMapper draws the whole screen again: nothing to put up first.
+   Keystate[quitkey]=0; // held or not, it has been used
+#else
   if ( playstate == ex_stillplaying )	  {//bna++
 	   pic_t *shape;
 	   shape =  ( pic_t * )W_CacheLumpName( "backtile", PU_CACHE, Cvt_pic_t, 1 );
@@ -1071,6 +1103,7 @@ EnableScreenStretch();//bna++
   }
    while (Keyboard[quitkey])
       IN_UpdateKeyboard ();
+#endif
 
    LastScan=0;
    Keyboard[sc_Escape]=0;

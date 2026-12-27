@@ -58,8 +58,9 @@ void atari_eight_convert_pairs(const unsigned char *row, int x, int w, int y);
 /* Rows y to y + h of such pairs, groups x to x + w, in one call. */
 void atari_eight_convert_pairs_box(const unsigned char *in, int x, int w, int y, int h);
 void atari_eight_copy_row(int from, int to);
-/* The other way, any rectangle: what the screen shows, as its colours. */
-void atari_eight_to_chunky(unsigned char *chunky, int x, int y, int w, int h);
+/* The other way: what the screen shows, as its colours (as
+ * atari_c2p_screen_to_chunky). */
+void atari_eight_to_chunky(unsigned char *chunky, int x, int y, int w, int h, int step);
 
 /* Where picture row y starts on the screen, a byte a pixel across (16
  * bytes a group of 16), for a copy of 8-plane rows made elsewhere; a TT

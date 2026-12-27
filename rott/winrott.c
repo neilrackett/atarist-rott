@@ -6,8 +6,10 @@
 
 //typedef unsigned char byte;
 
+#if !defined(ATARI_NATIVE)
 int iGLOBAL_SCREENWIDTH  = 320;//bna val 800
 int iGLOBAL_SCREENHEIGHT = 200;//bna val 600
+#endif
 int iGLOBAL_SCREENBWIDE ;
 int iG_SCREENWIDTH;// default screen width in bytes
 
@@ -34,8 +36,10 @@ extern int  viewwidth;
 void SetRottScreenRes (int Width, int Height) 
 {
 	
+#if !defined(ATARI_NATIVE)
 	iGLOBAL_SCREENWIDTH = Width;
 	iGLOBAL_SCREENHEIGHT = Height;
+#endif
 
 
     iGLOBAL_SCREENBWIDE = iGLOBAL_SCREENWIDTH*(96/320);

@@ -503,11 +503,30 @@ int GetIndexForState (statetype * state)
    if (state == NULL)
       return -1;
 
+#if defined(ATARI_NATIVE)
+   {
+   // A level's actors share a few states: the last found of each, by address,
+   // before the search (most of saving's time in here).
+   static struct { statetype * state; int index; } found[64];
+   const int slot = (int)(((unsigned long)state / 4) & 63);
+
+   if (found[slot].state == state)
+      return found[slot].index;
+   for (i=0;i<MAXSTATES;i++)
+      if (statetable[i]==state)
+         {
+         found[slot].state = state;
+         found[slot].index = i;
+         return i;
+         }
+   }
+#else
    for (i=0;i<MAXSTATES;i++)
 		{
 		if (statetable[i]==state)
 			return i;
 		}
+#endif
    Error("Cannot find the state in 'GetIndexForState', state->shapenum = %d\n",state->shapenum);
 	return -1;
 }

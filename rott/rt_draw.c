@@ -4223,6 +4223,19 @@ void DoLoadGameSequence ( void )
 
    
    
+#if defined(ATARI_NATIVE) && (ATARI_SKIP_FIZZLE != 0)
+   // No zoom out of the saved picture, a second of two or three frames on
+   // an ST, nor the 512K for its copy of the screen, which put what the
+   // level had just loaded out of memory: the first frame of play is next.
+   fizzlein=false;
+   SetupScreen(false);
+   DisableScreenStretch();
+   SHAKETICS = 0xFFFF;
+   CalcTics();
+   CalcTics();
+   return;
+#endif
+
    fizzlein=false;
    x=(18+SaveGamePicX)<<16;
    y=(30+SaveGamePicY)<<16;
@@ -4618,15 +4631,18 @@ void ApogeeTitle (void)
 
    memcpy(&pal[0], W_CacheLumpName("ap_pal", PU_CACHE, CvtNull, 1), 768);
    VL_NormalizePalette(&pal[0]);
-   SwitchPalette(&pal[0], 35);
+   MenuFadeOut();
 
    VL_ClearBuffer(bufferofs, 0);
    DrawNormalSprite(0, 0, W_GetNumForName("ap_titl"));
-   VH_UpdateScreen();
+   VL_FadeIn(0, 255, &pal[0], 10);
+
+   // The title after it, off the disk while there is this to look at.
+   W_CacheLumpName("trilogo", PU_CACHE, Cvt_lpic_t, 1);
+   W_CacheLumpName("trititl", PU_CACHE, Cvt_patch_t, 1);
 
    I_Delay(40);
    MenuFadeOut();
-   VH_UpdateScreen();
    return;
 #else
    byte pal[768];
@@ -7016,6 +7032,9 @@ void WarpCreditString ( int time, byte * back, int num, CreditType * Credits)
       CalcTics();
       cy+=dy*tics;
       time-=tics;
+#if defined(ATARI_NATIVE)
+      IN_PumpEvents(); // a key ends it now, not when the line has landed
+#endif
       if (LastScan != 0)
          break;
       }
@@ -7052,6 +7071,10 @@ void DoCreditScreen ( void )
       if (LastScan !=0)
          break;
       }
+#if defined(ATARI_NATIVE)
+   if (LastScan != 0)
+      goto done; // (I_Delay forgets the key)
+#endif
    i=NUMFIRSTCREDITMESSAGES;
    DrawBackground ( bkgnd );
    DrawPreviousCredits ( i, FirstCredits );
@@ -7059,6 +7082,10 @@ void DoCreditScreen ( void )
    IN_PumpEvents();
 
    I_Delay(40);
+#if defined(ATARI_NATIVE)
+   if (LastScan != 0)
+      goto done;
+#endif
 
    for(i=0;i<NUMSECONDCREDITMESSAGES;i++)
       {
@@ -7070,6 +7097,10 @@ void DoCreditScreen ( void )
       if (LastScan !=0)
          break;
       }
+#if defined(ATARI_NATIVE)
+   if (LastScan != 0)
+      goto done;
+#endif
    i=NUMSECONDCREDITMESSAGES;
    DrawBackground ( bkgnd );
    DrawPreviousCredits ( i, SecondCredits );
@@ -7077,6 +7108,9 @@ void DoCreditScreen ( void )
    IN_PumpEvents();
 
    I_Delay(40);
+#if defined(ATARI_NATIVE)
+done:
+#endif
    MenuFadeOut();
    VL_ClearVideo (0);
 

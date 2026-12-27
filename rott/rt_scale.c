@@ -1352,6 +1352,15 @@ void DrawNormalPost (byte * src, byte * buf)
       else
          {
             length=*(src++);
+#if defined(ATARI_NATIVE)
+            {
+            byte *d = buf + ylookup[offset];
+
+            for (s=length;s>0;s--,d+=iGLOBAL_SCREENWIDTH)
+               *d=*(src++);
+            continue;
+            }
+#endif
             for (s=0;s<length;s++) {
                 // Spaced out a little for tracking a bug. Should be equivalent.
                 byte *saddr = src+s;

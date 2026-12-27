@@ -52,6 +52,7 @@ ATARI_MD_AUTOTEST ?= 0 # Test runs: start a game, turn N angles a tic
 ATARI_MD_AUTOTEST_DIE ?= 0 # Test runs: the player is killed at frame N
 ATARI_LOGIC_CHECK ?= 0 # Test runs: N tics a frame, scripted, state hashes
 ATARI_PAIR_VERIFY ?= 0 # Test runs: check low detail's pairs, faults to PAIRS.TXT
+ATARI_MENU_BENCH ?= 0 # Test runs: scripted menus, times and screens to MENU.TXT, Mnn.RAW
 
 # Rendering and performance settings
 
@@ -148,6 +149,7 @@ ATARI_CFLAGS ?= -O3 -fomit-frame-pointer -s -std=gnu99 -m68000 \
 	-DATARI_LOWDETAIL_FLATS=$(strip $(ATARI_LOWDETAIL_FLATS)) \
 	-DATARI_LOWDETAIL_MASKED=$(strip $(ATARI_LOWDETAIL_MASKED)) \
 	-DATARI_PAIR_VERIFY=$(strip $(ATARI_PAIR_VERIFY)) \
+	-DATARI_MENU_BENCH=$(strip $(ATARI_MENU_BENCH)) \
 	-DATARI_MD_AUTOTEST_DIE=$(ATARI_MD_AUTOTEST_DIE)
 # libgcc's 32- and 64-bit multiplies and divides go through STDL's
 # libstdl-arith020.o (lib/stdl/arith020.mk), which takes the 68020's own

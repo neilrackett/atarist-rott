@@ -124,6 +124,9 @@ void CheckHighScore (long score, word other, boolean INMENU);
 void LevelCompleted ( exit_t playstate );
 void BattleLevelCompleted ( int localplayer );
 void Died (void);
+#if defined(ATARI_NATIVE)
+extern boolean atari_game_ended; // from the menu: Died without the show
+#endif
 void ScreenShake (void);
 void UpdateTriads (objtype * ob, int num);
 void DrawTriads (boolean bufferofsonly);

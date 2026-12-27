@@ -71,30 +71,6 @@ static int atari_fade_steps(int steps)
    return s;
 }
 
-static void atari_fill_palette_rgb(int red, int green, int blue)
-{
-   static byte flatpal[256 * 3];
-   int i;
-   if (red < 0)
-      red = 0;
-   if (green < 0)
-      green = 0;
-   if (blue < 0)
-      blue = 0;
-   if (red > 255)
-      red = 255;
-   if (green > 255)
-      green = 255;
-   if (blue > 255)
-      blue = 255;
-   for (i = 0; i < 256; ++i)
-   {
-      flatpal[i * 3 + 0] = (byte)red;
-      flatpal[i * 3 + 1] = (byte)green;
-      flatpal[i * 3 + 2] = (byte)blue;
-   }
-   VL_SetPalette(flatpal);
-}
 #endif
 
 //******************************************************************************
@@ -150,6 +126,17 @@ static void VL_PlanarToChunky(byte *destbase, const byte *src, int widthbytes, i
       const byte *s3 = p3 + row * widthbytes;
       int i;
 
+      if (!transparent)
+      {
+         for (i = widthbytes; i > 0; --i)
+         {
+            *out++ = *s0++;
+            *out++ = *s1++;
+            *out++ = *s2++;
+            *out++ = *s3++;
+         }
+         continue;
+      }
       for (i = 0; i < widthbytes; ++i)
       {
          byte v0 = s0[i];
@@ -157,13 +144,13 @@ static void VL_PlanarToChunky(byte *destbase, const byte *src, int widthbytes, i
          byte v2 = s2[i];
          byte v3 = s3[i];
 
-         if (!transparent || v0 != 255)
+         if (v0 != 255)
             out[0] = v0;
-         if (!transparent || v1 != 255)
+         if (v1 != 255)
             out[1] = v1;
-         if (!transparent || v2 != 255)
+         if (v2 != 255)
             out[2] = v2;
-         if (!transparent || v3 != 255)
+         if (v3 != 255)
             out[3] = v3;
 
          out += 4;
@@ -1150,7 +1137,7 @@ void VL_FadeOut(int start, int end, int red, int green, int blue, int steps)
 #if defined(ATARI_NATIVE)
    if (ATARI_SKIP_FADES)
    {
-      atari_fill_palette_rgb(red, green, blue);
+      atari_c2p_blank(red, green, blue);
       screenfaded = true;
       return;
    }
@@ -1241,7 +1228,7 @@ void VL_FadeToColor(int time, int red, int green, int blue)
          return;
       }
 #endif
-      atari_fill_palette_rgb(red, green, blue);
+      atari_c2p_blank(red, green, blue);
       screenfaded = true;
       return;
    }
@@ -1458,6 +1445,12 @@ void VL_DecompressLBM(lbm_t *lbminfo, boolean flip)
 
    buf = (byte *)bufferofs;
 
+#if defined(ATARI_NATIVE)
+   // VL_FadeIn shows it, in its own colours: not first in the last picture's.
+   flip = false;
+   VL_FadeOut(0, 255, 0, 0, 0, 10);
+#endif
+
    while (ht--)
    {
       count = 0;
@@ -1515,7 +1508,23 @@ void SetBorderColor(int color)
    }
 #endif
 #if defined(ATARI_NATIVE)
-   atari_unpair_view();
+   {
+      byte *row = (byte *)bufferofs;
+      int y;
+
+      atari_unpair_view();
+      for (y = 0; y < viewheight; y++, row += iGLOBAL_SCREENWIDTH)
+      {
+         if (y < 5 || y >= viewheight - 5)
+            memset(row, color, viewwidth);
+         else
+         {
+            row[0] = row[1] = row[2] = row[3] = row[4] = (byte)color;
+            memset(row + viewwidth - 5, color, 5);
+         }
+      }
+      return;
+   }
 #endif
    // bna section start
 

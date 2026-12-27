@@ -489,23 +489,46 @@ void atari_eight_copy_row(int from, int to)
    memcpy(row_at[to], row_at[from], (size_t)(LINE_BYTES << (atari_eight_second != 0)));
 }
 
-void atari_eight_to_chunky(unsigned char *chunky, int x, int y, int w, int h)
+void atari_eight_to_chunky(unsigned char *chunky, int x, int y, int w, int h, int step)
 {
-   int row, col, p;
+   /* a byte's two nibbles as longs of four pixels, a bit of each */
+   static unsigned long high[256], low[256];
+   const int g = x >> 4, groups = ((x + w + 15) >> 4) - g;
+   int row, i, p;
 
-   for (row = y; row < y + h; row++)
+   if (!high[0x80])
+      for (i = 0; i < 256; i++)
+         for (p = 0; p < 4; p++)
+         {
+            if (i & (0x80 >> p))
+               high[i] |= 0x01000000UL >> (p * 8);
+            if (i & (0x08 >> p))
+               low[i] |= 0x01000000UL >> (p * 8);
+         }
+
+   for (row = y; row < y + h; row += step)
    {
-      unsigned char *out = chunky + ((long)row << 8) + ((long)row << 6);
+      const unsigned char *b = row_at[row] + (g << 4) + 16; /* behind a group's last plane */
+      unsigned long *out =
+         (unsigned long *)(chunky + ((long)row << 8) + ((long)row << 6) + (g << 4));
 
-      for (col = x; col < x + w; col++)
+      for (i = groups; i > 0; i--, b += 32, out += 4)
       {
-         const unsigned short *group = (const unsigned short *)(row_at[row] + (col & ~15));
-         const int bit = 15 - (col & 15);
-         int c = 0;
+         unsigned long c0 = 0, c1 = 0, c2 = 0, c3 = 0;
 
-         for (p = 7; p >= 0; p--)
-            c = (c << 1) | ((group[p] >> bit) & 1);
-         out[col] = (unsigned char)c;
+         for (p = 8; p > 0; p--)
+         {
+            const unsigned char right = *--b, left = *--b;
+
+            c0 = c0 + c0 + high[left];
+            c1 = c1 + c1 + low[left];
+            c2 = c2 + c2 + high[right];
+            c3 = c3 + c3 + low[right];
+         }
+         out[0] = c0;
+         out[1] = c1;
+         out[2] = c2;
+         out[3] = c3;
       }
    }
 }

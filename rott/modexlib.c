@@ -89,8 +89,11 @@ extern word Joy_y;
 #include "atari_sfx.h"
 #include "atari_eight.h"
 #include "nr_logo.h"
+#include "atari_menubench.h"
+#include "atari_menubuf.h"
 
 static int sfx_debug_overlay = 0;
+int ATARI_StatsShown(void) { return sfx_debug_overlay; }
 volatile int atari_bars_redraw;
 int atari_view_zoom; // ViewZoom in config.rot (ReadAtariConfig)
 
@@ -533,6 +536,10 @@ void I_FinishUpdate(void)
    int view_h = 200;
    int protect_top = 0;
    int protect_bottom = 0;
+#if ATARI_MENU_BENCH > 0
+   static long bench_tiles; /* at the last update's end: the view's are added before this */
+   ATARI_MENU_NOTE('U', 0);
+#endif
    logo_end();
    ATARI_SFX_Service();
    if (sfx_debug_overlay)
@@ -547,6 +554,8 @@ void I_FinishUpdate(void)
    // MD/ROTT: the Multi-device's view plus the HUD around it.
    if (ATARI_MD_FinishUpdate((unsigned char *)Physbase(), screenpixels))
    {
+      atari_c2p_unblank();
+      ATARI_MENU_NOTE('F', 500);
       ATARI_EndRenderFrame();
       return;
    }
@@ -588,9 +597,24 @@ void I_FinishUpdate(void)
 #endif
    atari_c2p_screen((unsigned char *)Physbase(), screenpixels, zoom, center_x, center_y,
                     view_x, view_y, view_w, view_h, protect_top, protect_bottom);
+   atari_c2p_unblank();
+#if ATARI_MENU_BENCH > 0
+   ATARI_MENU_NOTE('F', atari_bench_tiles - bench_tiles);
+   bench_tiles = atari_bench_tiles;
+#endif
 #if defined(__MINT__)
    ATARI_EndRenderFrame();
 #endif
+}
+
+unsigned char *ATARI_MenuScreen(void)
+{
+   logo_end();
+   ATARI_SFX_Service();
+#if ATARI_MD_RENDER
+   ATARI_MD_BlitWait(); // the last MD frame may still be on its way
+#endif
+   return (unsigned char *)Physbase();
 }
 
 void VH_UpdateScreen(void)
@@ -794,6 +818,18 @@ static void atari_enqueue_key(unsigned char data)
    Keytail = next_tail;
 }
 
+#if ATARI_MENU_BENCH > 0
+/* The bench's VBL routine typing: a byte as the keyboard interrupt puts it. */
+void ATARI_BenchKey(unsigned char data)
+{
+   if (atari_input_buffer_full())
+      return;
+   *atari_next_write = data;
+   if (++atari_next_write == atari_input_buffer + sizeof(atari_input_buffer))
+      atari_next_write = atari_input_buffer;
+}
+#endif
+
 void ATARI_InjectKey(int scancode, int down)
 {
    atari_enqueue_key((unsigned char)(down ? scancode : (scancode | 0x80)));
@@ -832,6 +868,9 @@ static void atari_input_shutdown(void)
 
 void doEvents(void)
 {
+#if ATARI_MENU_BENCH > 0
+   ATARI_MenuBenchPump();
+#endif
    if (atari_pending_keyup >= 0)
    {
       if (atari_pending_keyup_delay > 0)

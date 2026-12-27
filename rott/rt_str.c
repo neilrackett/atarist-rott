@@ -916,7 +916,9 @@ boolean US_LineInput (int x, int y, char *buf, const char *def, boolean escok,
             }
          lastkey = key_None;
          Keyboard[sc_BackSpace] = 0;
+#if !defined(ATARI_NATIVE) // no repeats to drop, only what was typed since
          IN_ClearKeyboardQueue ();
+#endif
          break;
 
       case sc_Delete:
@@ -930,7 +932,9 @@ boolean US_LineInput (int x, int y, char *buf, const char *def, boolean escok,
          }
          lastkey = key_None;
          Keyboard[sc_Delete] = 0;
+#if !defined(ATARI_NATIVE) // no repeats to drop, only what was typed since
          IN_ClearKeyboardQueue ();
+#endif
          break;
 
       case 0x4c:  // Keypad 5
@@ -1210,7 +1214,9 @@ boolean US_lineinput (int x, int y, char *buf, const char *def, boolean escok,
             }
          lastkey = key_None;
          Keyboard[sc_BackSpace] = 0;
+#if !defined(ATARI_NATIVE) // no repeats to drop, only what was typed since
          IN_ClearKeyboardQueue ();
+#endif
          break;
 
       case sc_Delete:
@@ -1225,7 +1231,9 @@ boolean US_lineinput (int x, int y, char *buf, const char *def, boolean escok,
             }
          lastkey = key_None;
          Keyboard[sc_Delete] = 0;
+#if !defined(ATARI_NATIVE) // no repeats to drop, only what was typed since
          IN_ClearKeyboardQueue ();
+#endif
          break;
 
       case 0x4c:  // Keypad 5

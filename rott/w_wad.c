@@ -98,6 +98,7 @@ static void wad_dbg_num(const char *label, long v)
 
 #include "rt_crc.h"
 #include "rt_main.h"
+#include "atari_menubench.h"
 
 //=============
 // GLOBALS
@@ -508,7 +509,42 @@ int     W_NumLumps (void)
 ====================
 */
 
+#if defined(ATARI_NATIVE)
+static int W_FindNumForName (char *name);
+
+//
+// The answers to the last few names asked, by the name's address: a level's
+// set-up asks for the same ones ("WALLSTRT") thousands of times, and folding
+// and hashing a name is most of a lookup.
+//
 int     W_CheckNumForName (char *name)
+{
+        static struct { char text[8]; int lump; int lumps; } last[32];
+        const int slot = (int)(((unsigned long)name >> 1) & 31);
+        char *text = last[slot].text;
+        int i;
+
+        if (last[slot].lumps == numlumps && numlumps > 0)
+        {
+                for (i = 0; i < 8 && name[i] == text[i]; i++)
+                        if (!name[i])
+                                return last[slot].lump;
+                if (i == 8)
+                        return last[slot].lump;
+        }
+        for (i = 0; i < 8 && name[i]; i++)
+                text[i] = name[i];
+        for (; i < 8; i++)
+                text[i] = 0;
+        last[slot].lump = W_FindNumForName (name);
+        last[slot].lumps = numlumps;
+        return last[slot].lump;
+}
+
+static int W_FindNumForName (char *name)
+#else
+int     W_CheckNumForName (char *name)
+#endif
 {
         char    name8[9];
         lumpinfo_t      *lump_p;
@@ -705,6 +741,7 @@ void W_ReadLump (int lump, void *dest)
                 Error ("W_ReadLump: %i < 0",lump);
         l = lumpinfo+lump;
 
+        ATARI_MENU_NOTE('L', l->size);
         lseek (l->handle, l->position, SEEK_SET);
         c = read (l->handle, dest, l->size);
         if (c < l->size)

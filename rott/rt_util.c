@@ -63,6 +63,8 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
 #include "rt_view.h"
 #include "modexlib.h"
 #include "rt_cfg.h"
+#include "atari_menubench.h"
+#include "atari_c2p.h"
 //MED
 #include "memcheck.h"
 
@@ -675,6 +677,7 @@ void SafeRead (int handle, void *buffer, long count)
 {
 	unsigned	iocount;
 
+	ATARI_MENU_NOTE('L', count);
 	while (count)
 	{
 		iocount = count > 0x8000 ? 0x8000 : count;
@@ -690,6 +693,7 @@ void SafeWrite (int handle, void *buffer, long count)
 {
 	unsigned	iocount;
 
+	ATARI_MENU_NOTE('W', count);
 	while (count)
 	{
 		iocount = count > 0x8000 ? 0x8000 : count;
@@ -1500,6 +1504,9 @@ void VL_SetPalette (byte *palette)
    static byte lastpal[768];
    static boolean has_last = false;
 
+#if defined(ATARI_NATIVE)
+   if (!atari_c2p_blanked()) // a blank screen waits to be told its colours
+#endif
    if (has_last && memcmp(lastpal, palette, 768) == 0)
       return;
 

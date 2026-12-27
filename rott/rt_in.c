@@ -1025,6 +1025,9 @@ void IN_Ack (void)
 
    while (!IN_CheckAck ())
    ;
+#if defined(ATARI_NATIVE)
+   IN_UpdateKeyboard (); // the key is this one's: not the next menu's too
+#endif
 }
 
 

@@ -51,16 +51,49 @@ extern unsigned char *atari_pair_base;
 void atari_c2p_fade(int r, int g, int b, int amount, int vbls);
 int atari_c2p_fade_amount(void);
 #define ATARI_FADE_VBLS 16 /* about a third of a second */
+/* The screen all r, g, b (0..63 or 0..255) at once, whatever is on it, until
+ * the first picture shown with a palette set after this: atari_c2p_unblank,
+ * once a picture is converted, brings its colours. */
+void atari_c2p_blank(int r, int g, int b);
+int atari_c2p_blanked(void);
+void atari_c2p_unblank(void);
 /* 1 leaves the colours on show to the start-up logo (nr_logo.c): palettes
  * set meanwhile are worked out as usual, and 0 shows the last of them. */
 void atari_c2p_hold(int on);
 /* The w x h pixels at (x, y) of an ST low-res screen into the chunky
  * screen, as the nearest palette colours (the MD's view, for effects that
- * work on the chunky screen). */
+ * work on the chunky screen). By whole groups of 16; step 2 only the
+ * even columns of every other row (a saved game's picture). */
 void atari_c2p_screen_to_chunky(const unsigned char *screen, unsigned char *chunky,
-                                int x, int y, int w, int h);
+                                int x, int y, int w, int h, int step);
 /* Convert only what changed outside a view rect another renderer fills. */
 void atari_c2p_hud(unsigned char *out, const unsigned char *in,
                    int view_x, int view_y, int view_w, int view_h);
+/*
+ * The menus (atari_menubuf.c), which draw a few groups of 16 pixels at a
+ * time and know which:
+ *  - atari_c2p_changes goes up when anything else changes the screen (a
+ *    call above that found something to convert, a new palette);
+ *  - atari_c2p_picture shows a whole 320x200 picture and puts it in the
+ *    chunky screen `in`. In ST Low (atari_c2p_picture_planes) it keeps the
+ *    picture's planes in `planes`, 32000 bytes, made when *made is not the
+ *    palette shown (0: never), so the next time is a copy, as is the
+ *    first if atari_c2p_picture_make has made them;
+ *  - atari_c2p_rows shows h rows of a picture `pitch` bytes wide, at x (a
+ *    multiple of 16) and y, a row's groups g0[i] to g1[i] - 1, where they
+ *    are not what the screen has; the chunky screen gets them too. It
+ *    gives how many it converted.
+ */
+extern unsigned long atari_c2p_changes;
+int atari_c2p_picture_planes(void);
+void atari_c2p_picture_make(const unsigned char *pic, unsigned char *planes, unsigned int *made);
+void atari_c2p_picture(unsigned char *out, unsigned char *in, const unsigned char *pic,
+                       unsigned char *planes, unsigned int *made);
+int atari_c2p_rows(unsigned char *out, unsigned char *in, const unsigned char *src, int pitch,
+                   int x, int y, int h, const unsigned char *g0, const unsigned char *g1);
+
+/* A picture kept a column after the other, w of them h high, as ROTT keeps
+ * its own, into rows 320 bytes apart. */
+void atari_columns_to_rows(unsigned char *dst, const unsigned char *src, int w, int h);
 
 #endif

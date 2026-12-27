@@ -73,6 +73,9 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
 #include "rt_cfg.h"
 #include "version.h"
 #include "modexlib.h"
+#if defined(ATARI_NATIVE)
+#include "atari_md.h"
+#endif
 #include "rt_msg.h"
 #include "rt_net.h"
 #include "rt_spbal.h"
@@ -94,9 +97,6 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
 #if defined(ATARI_NATIVE)
 #ifndef ATARI_MENU_CURSOR_DELAY_TICS
 #define ATARI_MENU_CURSOR_DELAY_TICS 0
-#endif
-#ifndef ATARI_MENU_EVENT_DRIVEN
-#define ATARI_MENU_EVENT_DRIVEN 1
 #endif
 #else
 #define ATARI_MENU_CURSOR_DELAY_TICS DELAYAMT
@@ -327,13 +327,86 @@ static int DangerNums[ 3 ] =
    };
 
 static int MenuNum = 0;
-#if defined(__MINT__)
+#if defined(__MINT__) && !defined(ATARI_NATIVE)
 static void ATARI_MenuForceRender(void)
 {
    ATARI_ForceRender();
 }
 #else
 #define ATARI_MenuForceRender() do { } while (0)
+#endif
+
+#if defined(ATARI_NATIVE)
+//
+// The menus' input on the native build. A menu is drawn in a few hundredths
+// of a second, so it reads what is pressed, in order and each once
+// (ReadAnyControl), and nothing waits for a key or a button to come up.
+//
+#define MENU_REPEAT_WAIT  12     // tics a direction is held before it repeats
+#define MENU_REPEAT_TICS  3      // and between its repeats
+
+static unsigned menu_buttons_held;     // seen down, not up again since
+static Direction menu_dir_held = dir_None;
+static boolean menu_dir_new;           // no direction seen yet (MN_InputStart)
+static int menu_dir_next;              // when the one held repeats
+static int menu_mouse_x, menu_mouse_y; // moved since the last step
+static Direction menu_mouse_step;      // the mouse's step, this read
+
+// A menu coming up from play or the titles: what is down now was not meant
+// for it.
+void MN_InputStart (void)
+{
+   IN_UpdateKeyboard ();
+   IN_ClearKeysDown ();
+   IN_IgnoreMouseButtons ();
+   menu_buttons_held = ~0u;
+   menu_dir_held = dir_None;
+   menu_dir_new = true;
+   menu_mouse_x = menu_mouse_y = 0;
+}
+
+// The step to take for a direction: at once when it is pressed (keyscan the
+// key, or the mouse), again while it is held.
+static Direction MN_MenuStep (Direction dir, int keyscan)
+{
+   const int now = GetTicCount ();
+
+   switch (keyscan)
+      {
+      case sc_UpArrow:    dir = dir_North; break;
+      case sc_DownArrow:  dir = dir_South; break;
+      case sc_LeftArrow:  dir = dir_West;  break;
+      case sc_RightArrow: dir = dir_East;  break;
+      default:
+         if (menu_mouse_step != dir_None)
+            return (menu_mouse_step);
+         if (dir == dir_None)
+            {
+            menu_dir_held = dir_None;
+            menu_dir_new = false;
+            return (dir_None);
+            }
+         if (dir == menu_dir_held)
+            {
+            if (now - menu_dir_next < 0)
+               return (dir_None);
+            menu_dir_next = now + MENU_REPEAT_TICS;
+            return (dir);
+            }
+         if (menu_dir_new)       // a stick already pushed as it came up
+            {
+            menu_dir_new = false;
+            menu_dir_held = dir;
+            menu_dir_next = now + MENU_REPEAT_WAIT;
+            return (dir_None);
+            }
+         break;
+      }
+   menu_dir_new = false;
+   menu_dir_held = dir;
+   menu_dir_next = now + MENU_REPEAT_WAIT;
+   return (dir);
+}
 #endif
 static int handlewhich;
 static int CSTactive = 0;
@@ -1471,6 +1544,24 @@ void ScanForSavedGames ()
 #ifndef DOS
    char *pathsave;
 #endif
+#if defined(ATARI_NATIVE)
+   // Looked for once: saving and deleting keep SaveGamesAvail and
+   // SaveGameNames right, and a menu shouldn't wait for the disk.
+   static boolean scanned = false;
+
+   if (scanned)
+      {
+      for (which = 0; which < NUMSAVEGAMES; which++)
+         if (SaveGamesAvail[which])
+            found = true;
+      if (!found)
+         MainMenu[loadgame].active = CP_Inactive;
+      else if (MainMenu[loadgame].active == CP_Inactive)
+         MainMenu[loadgame].active = CP_Active;
+      return;
+      }
+   scanned = true;
+#endif
 
    //
    // SEE WHICH SAVE GAME FILES ARE AVAILABLE & READ STRING IN
@@ -1513,6 +1604,40 @@ void ScanForSavedGames ()
 }
 
 
+#if defined(ATARI_NATIVE)
+//******************************************************************************
+//
+// QuarterScreen ()
+//
+// The screen at half its size, a column after the other, 160 of 100: a saved
+// game's picture. By rows, eight columns a turn.
+//
+//******************************************************************************
+
+static void QuarterScreen (byte * pic)
+{
+   int x, y;
+
+   for (y=0;y<100;y++)
+      {
+      const byte * b = (byte *)bufferofs+ylookup[y<<1];
+      byte * s = pic+y;
+
+      for (x=0;x<20;x++,b+=16,s+=800)
+         {
+         s[0]=b[0];
+         s[100]=b[2];
+         s[200]=b[4];
+         s[300]=b[6];
+         s[400]=b[8];
+         s[500]=b[10];
+         s[600]=b[12];
+         s[700]=b[14];
+         }
+      }
+}
+#endif
+
 //******************************************************************************
 //
 // SetUpControlPanel ()
@@ -1536,7 +1661,11 @@ void SetUpControlPanel (void)
    // Save the current game screen
 
    //bna--savedscreen = SafeMalloc (16000);
+#if defined(ATARI_NATIVE)
+   savedscreen = SafeMalloc (16000);
+#else
    savedscreen = SafeMalloc (16000*8);
+#endif
 
    // Copy the current save game screen (½ size) to this buffer
 
@@ -1554,11 +1683,21 @@ void SetUpControlPanel (void)
 
 
     
+#if defined(ATARI_NATIVE)
+      if (ingame) // only a game can be saved
+         {
+#if ATARI_MD_RENDER
+         ATARI_MD_ViewToChunky ((byte *)bufferofs, 2); // the MD's is on the screen alone
+#endif
+         QuarterScreen (savedscreen);
+         }
+#else
       for (i=0;i<Xres;i+=2)	{
     		  b=(byte *)bufferofs+i;
     		  for (j=0;j<100;j++,s++,b+=(iGLOBAL_SCREENWIDTH<<1))
     			 *s=*b;
     	  }
+#endif
 
    ScanForSavedGames ();
 
@@ -1946,6 +2085,9 @@ int HandleMenu (CP_iteminfo *item_i, CP_itemtype *items, void (*routine)(int w))
    volatile int timer;
    ControlInfo ci;
    boolean     playsnd = false;
+#if defined(ATARI_NATIVE)
+   boolean     described = false;   // routine called for handlewhich
+#endif
 
    handlewhich = item_i->curpos;
    x     = item_i->x;
@@ -1994,13 +2136,9 @@ int HandleMenu (CP_iteminfo *item_i, CP_itemtype *items, void (*routine)(int w))
       DrawMenuBufItem (x, y, W_GetNumForName( CursorLump ) +
          CursorFrame[ CursorNum ] );
 
+#if !defined(ATARI_NATIVE)
    if (routine)
       routine (handlewhich);
-
-#if defined(ATARI_NATIVE) && ATARI_MENU_EVENT_DRIVEN
-   /* Ensure first cursor frame is visible before waiting for input events. */
-   ATARI_MenuForceRender();
-   RefreshMenuBuf(0);
 #endif
 
    count    = 2;
@@ -2012,25 +2150,26 @@ int HandleMenu (CP_iteminfo *item_i, CP_itemtype *items, void (*routine)(int w))
 
    do
    {
+#if defined(ATARI_NATIVE)
+      // The cursor first; what goes with an item (a save's picture, a
+      // description) once no more input waits.
+      RefreshMenuBuf (0);
+      ReadAnyControl (&ci);
+      keyscan = LastScan;
+      LastScan = 0;
+      ci.dir = MN_MenuStep (ci.dir, keyscan);
+      if (routine && !described && !keyscan && ci.dir == dir_None &&
+          !ci.button0 && !ci.button1)
+         {
+         described = true;
+         routine (handlewhich);
+         RefreshMenuBuf (0);
+         }
+#else
       ReadAnyControl (&ci);
       keyscan = LastScan;
       if (keyscan)
          LastScan = 0;
-#if defined(ATARI_NATIVE) && ATARI_MENU_EVENT_DRIVEN
-      if (MenuNum == 1)
-      {
-         if (!(keyscan || ci.dir != dir_None || ci.button0 || ci.button1 || ci.button2 || ci.button3 ||
-            Keyboard[sc_Space] || Keyboard[sc_Enter] || Keyboard[sc_Escape]))
-         {
-            WaitVBL();
-            continue;
-         }
-      }
-      else
-      {
-         RefreshMenuBuf (0);
-      }
-#else
       RefreshMenuBuf (0);
 #endif
 
@@ -2061,11 +2200,7 @@ int HandleMenu (CP_iteminfo *item_i, CP_itemtype *items, void (*routine)(int w))
       }
       
      // Change Cursor Shape
-      if ((GetTicCount() > (timer+count)) && (MenuNum != 5)
-#if defined(ATARI_NATIVE) && ATARI_MENU_EVENT_DRIVEN
-         && (MenuNum != 1)
-#endif
-         )
+      if ((GetTicCount() > (timer+count)) && (MenuNum != 5))
       {
          timer = GetTicCount();
  
@@ -2073,29 +2208,26 @@ int HandleMenu (CP_iteminfo *item_i, CP_itemtype *items, void (*routine)(int w))
          if (CursorNum > (MAXCURSORNUM-1))
             CursorNum = 0;
 
+#if defined(ATARI_NATIVE)
+         // most of its frames are the same as the one before
+         if (CursorFrame[ CursorNum ] !=
+             CursorFrame[ CursorNum ? CursorNum - 1 : MAXCURSORNUM - 1 ])
+#endif
+         {
          EraseMenuBufRegion(x, y, cursorwidth, cursorheight);
          DrawMenuBufItem (x, y, W_GetNumForName( CursorLump ) +
             CursorFrame[ CursorNum ] );
+         }
 
       }
 
      // Initial char - pass 1
-#if defined(ATARI_NATIVE) && ATARI_MENU_EVENT_DRIVEN
-      if (MenuNum == 1)
       {
-         key = 0;
-         if (keyscan > 0 && keyscan < 128)
-         {
-            if (Keyboard[sc_LShift] || Keyboard[sc_RShift])
-               key = ShiftNames[keyscan];
-            else
-               key = ASCIINames[keyscan];
-         }
-      }
-      else
-#endif
-      {
+#if defined(ATARI_NATIVE)
+         key = 0;                // keyscan is every key pressed, once
+#else
          key = getASCII ();
+#endif
          if (!key && keyscan > 0 && keyscan < 128)
          {
             if (Keyboard[sc_LShift] || Keyboard[sc_RShift])
@@ -2117,9 +2249,12 @@ int HandleMenu (CP_iteminfo *item_i, CP_itemtype *items, void (*routine)(int w))
                MN_PlayMenuSnd (SD_MOVECURSORSND);
                handlewhich = i;
  
-
+#if defined(ATARI_NATIVE)
+               described = false;
+#else
                if (routine)
                   routine (handlewhich);
+#endif
 
                ShowCursor (item_i, items, x, &y, handlewhich, basey);
                ok = 1;
@@ -2138,9 +2273,12 @@ int HandleMenu (CP_iteminfo *item_i, CP_itemtype *items, void (*routine)(int w))
                   MN_PlayMenuSnd (SD_MOVECURSORSND);
                   handlewhich = i;
 
-
+#if defined(ATARI_NATIVE)
+                  described = false;
+#else
                   if (routine)
                      routine (handlewhich);
+#endif
 
                   ShowCursor (item_i, items, x,& y, handlewhich, basey);
                   IN_ClearKeysDown ();
@@ -2165,7 +2303,7 @@ int HandleMenu (CP_iteminfo *item_i, CP_itemtype *items, void (*routine)(int w))
                   CursorNum = 0;
 
 
-#if defined(ATARI_NATIVE) && ATARI_MENU_EVENT_DRIVEN
+#if defined(ATARI_NATIVE)
                playsnd = true;
                goto atari_skip_halfstep_north;
 #endif
@@ -2190,7 +2328,7 @@ int HandleMenu (CP_iteminfo *item_i, CP_itemtype *items, void (*routine)(int w))
                   RefreshMenuBuf (0);
                }
 
-#if defined(ATARI_NATIVE) && ATARI_MENU_EVENT_DRIVEN
+#if defined(ATARI_NATIVE)
 atari_skip_halfstep_north:
 #endif
                do
@@ -2205,8 +2343,12 @@ atari_skip_halfstep_north:
                   MN_PlayMenuSnd (SD_MOVECURSORSND);
 					ShowCursor (item_i, items, x, &y, handlewhich, basey);
 
+#if defined(ATARI_NATIVE)
+               described = false;
+#else
                if (routine)
                   routine (handlewhich);
+#endif
 
                RefreshMenuBuf(0);
             break;
@@ -2221,7 +2363,7 @@ atari_skip_halfstep_north:
                if (CursorNum > (MAXCURSORNUM-1))
                   CursorNum = 0;
 
-#if defined(ATARI_NATIVE) && ATARI_MENU_EVENT_DRIVEN
+#if defined(ATARI_NATIVE)
                playsnd = true;
                goto atari_skip_halfstep_south;
 #endif
@@ -2246,7 +2388,7 @@ atari_skip_halfstep_north:
                   RefreshMenuBuf (0);
                }
 
-#if defined(ATARI_NATIVE) && ATARI_MENU_EVENT_DRIVEN
+#if defined(ATARI_NATIVE)
 atari_skip_halfstep_south:
 #endif
                do
@@ -2261,8 +2403,12 @@ atari_skip_halfstep_south:
                   MN_PlayMenuSnd (SD_MOVECURSORSND);
                ShowCursor(item_i,items,x,&y,handlewhich,basey);
 
+#if defined(ATARI_NATIVE)
+               described = false;
+#else
                if (routine)
                   routine (handlewhich);
+#endif
 
                RefreshMenuBuf (0);
             break;
@@ -2271,10 +2417,8 @@ atari_skip_halfstep_south:
          }
       }
 
-#if defined(ATARI_NATIVE) && ATARI_MENU_EVENT_DRIVEN
-      if (ci.button0 ||
-         ((MenuNum == 1) ? (Keyboard[sc_Space] || Keyboard[sc_Enter] || keyscan == sc_Space || keyscan == sc_Enter)
-                         : (Keyboard[sc_Space] || Keyboard[sc_Enter] || keyscan == sc_Space || keyscan == sc_Enter)))
+#if defined(ATARI_NATIVE)
+      if (ci.button0 || keyscan == sc_Space || keyscan == sc_Enter)
 #else
       if (ci.button0 || Keyboard[sc_Space] || Keyboard[sc_Enter] ||
          keyscan == sc_Space || keyscan == sc_Enter)
@@ -2290,8 +2434,8 @@ atari_skip_halfstep_south:
          MN_PlayMenuSnd (SD_SELECTSND);
       }
 
-#if defined(ATARI_NATIVE) && ATARI_MENU_EVENT_DRIVEN
-      if (ci.button1 || ((MenuNum == 1) ? (Keyboard[sc_Escape] || keyscan == sc_Escape) : (Keyboard[sc_Escape] || keyscan == sc_Escape)))
+#if defined(ATARI_NATIVE)
+      if (ci.button1 || keyscan == sc_Escape)
 #else
       if (ci.button1 || Keyboard[sc_Escape] || keyscan == sc_Escape)
 #endif
@@ -2303,11 +2447,7 @@ atari_skip_halfstep_south:
          exit = 2;
       }
 
-#if defined(ATARI_NATIVE) && ATARI_MENU_EVENT_DRIVEN
-      if ( ( ((MenuNum == 1) ? (Keyboard[ sc_Home ] || keyscan == sc_Home) : (Keyboard[ sc_Home ] || keyscan == sc_Home)) ) && ( numactive > 1 ) )
-#else
       if ( ( Keyboard[ sc_Home ] || keyscan == sc_Home ) && ( numactive > 1 ) )
-#endif
          {
 #if defined(__MINT__)
          ATARI_MenuForceRender();
@@ -2337,19 +2477,19 @@ atari_skip_halfstep_south:
 
             ShowCursor( item_i, items, x, &y, handlewhich, basey );
 
+#if defined(ATARI_NATIVE)
+            described = false;
+#else
             if ( routine )
                {
                routine( handlewhich );
                }
+#endif
 
             RefreshMenuBuf( 0 );
             }
          }
-#if defined(ATARI_NATIVE) && ATARI_MENU_EVENT_DRIVEN
-      else if ( ( ((MenuNum == 1) ? (Keyboard[ sc_End ] || keyscan == sc_End) : (Keyboard[ sc_End ] || keyscan == sc_End)) ) && ( numactive > 1 ) )
-#else
       else if ( ( Keyboard[ sc_End ] || keyscan == sc_End ) && ( numactive > 1 ) )
-#endif
          {
 #if defined(__MINT__)
          ATARI_MenuForceRender();
@@ -2379,10 +2519,14 @@ atari_skip_halfstep_south:
 
             ShowCursor( item_i, items, x, &y, handlewhich, basey );
 
+#if defined(ATARI_NATIVE)
+            described = false;
+#else
             if ( routine )
                {
                routine( handlewhich );
                }
+#endif
 
             RefreshMenuBuf( 0 );
             }
@@ -2391,11 +2535,7 @@ atari_skip_halfstep_south:
       // Page Up/Down
       if ( MenuNum == 11 )
          {
-#if defined(ATARI_NATIVE) && ATARI_MENU_EVENT_DRIVEN
-         if ( ( ((MenuNum == 1) ? (keyscan == sc_PgUp) : (Keyboard[ sc_PgUp ] || keyscan == sc_PgUp)) ) &&
-#else
          if ( ( Keyboard[ sc_PgUp ] || keyscan == sc_PgUp ) &&
-#endif
             ( ( items + 1 )->active != CP_Inactive ) )
             {
             item_i->curpos = handlewhich;
@@ -2403,11 +2543,7 @@ atari_skip_halfstep_south:
             exit = 3;
             MN_PlayMenuSnd( SD_SELECTSND );
             }
-#if defined(ATARI_NATIVE) && ATARI_MENU_EVENT_DRIVEN
-         else if ( ( ((MenuNum == 1) ? (keyscan == sc_PgDn) : (Keyboard[ sc_PgDn ] || keyscan == sc_PgDn)) ) &&
-#else
          else if ( ( Keyboard[ sc_PgDn ] || keyscan == sc_PgDn ) &&
-#endif
             ( ( items + 0 )->active != CP_Inactive ) )
             {
             item_i->curpos = handlewhich;
@@ -2420,11 +2556,7 @@ atari_skip_halfstep_south:
       // Delete save games
       if ((MenuNum == 4) || (MenuNum == 6))
       {
-#if defined(ATARI_NATIVE) && ATARI_MENU_EVENT_DRIVEN
-         if ((((MenuNum == 1) ? (keyscan == sc_Delete) : (Keyboard[sc_Delete] || keyscan == sc_Delete))) && SaveGamesAvail[handlewhich])
-#else
          if ((Keyboard[sc_Delete] || keyscan == sc_Delete) && SaveGamesAvail[handlewhich])
-#endif
          {
             if (CP_DisplayMsg ("Delete saved game?\nAre you sure?", 12) == true)
             {
@@ -2485,7 +2617,11 @@ atari_skip_halfstep_south:
 
    IN_ClearKeysDown();
 
+#if defined(ATARI_NATIVE)
+   if (routine && !described)
+#else
    if (routine)
+#endif
       routine (handlewhich);
 
    if ( exit != 3 )
@@ -2781,6 +2917,38 @@ void CP_OrderInfo
 	  EnableScreenStretch();//bna++
       DrawOrderInfo( page );
 	  DisableScreenStretch();//bna++ turn off or screen will be strected every time it passes VW_UpdateScreen
+#if defined(ATARI_NATIVE)
+      // The next key pressed, up, down or neither the one before.
+      do
+         {
+         ControlInfo ci;
+
+         ReadAnyControl( &ci );
+         if ( ci.button0 )
+            LastScan = sc_PgDn;
+         else if ( ci.button1 )
+            LastScan = sc_Escape;
+         else if ( LastScan == 0 )
+            {
+            switch( MN_MenuStep( ci.dir, 0 ) )
+               {
+               case dir_North :
+               case dir_West :
+                  LastScan = sc_PgUp;
+                  break;
+               case dir_South :
+               case dir_East :
+                  LastScan = sc_PgDn;
+                  break;
+               default :
+                  break;
+               }
+            }
+         else
+            MN_MenuStep( ci.dir, LastScan );
+         }
+      while( LastScan == 0 );
+#else
       if ( newpage )
          {
          while( Keyboard[ key ] )
@@ -2796,6 +2964,7 @@ void CP_OrderInfo
          VW_UpdateScreen();
          IN_UpdateKeyboard ();
          }
+#endif
 
       key = LastScan;
       switch( key )
@@ -2987,8 +3156,13 @@ boolean CP_DisplayMsg
          }
       }
 
-   DrawMenuBufPic( Q_X, Q_Y, QUITPIC );
-   DrawMenuBufPic( Q_X + 12, Q_Y + 11, tri );
+#if defined(ATARI_NATIVE)
+   if ( number == 13 )     // the others are drawn, words and all, below
+#endif
+      {
+      DrawMenuBufPic( Q_X, Q_Y, QUITPIC );
+      DrawMenuBufPic( Q_X + 12, Q_Y + 11, tri );
+      }
 
    temp = s;
    while( *temp )
@@ -3032,6 +3206,9 @@ boolean CP_DisplayMsg
    {
    while ( !done )
       {
+#if defined(ATARI_NATIVE)
+      if ( !redraw )
+#endif
       RefreshMenuBuf( 0 );
 
       ReadAnyControl( &ci );
@@ -3139,12 +3316,14 @@ boolean CP_DisplayMsg
          }
       }
 
+#if !defined(ATARI_NATIVE)
    while( ( Keyboard[ sc_Enter ] || Keyboard[ sc_Space ] ||
       Keyboard[ sc_Escape ] ) && !blowout )
       {
       IN_UpdateKeyboard();
       RefreshMenuBuf( 0 );
       }
+#endif
    }
    else
    {
@@ -3180,6 +3359,9 @@ void EndGameStuff (void)
    CheckHighScore (gamestate.score, gamestate.mapon+1, true);
    locplayerstate->lives = 0;
    playstate = ex_died;
+#if defined(ATARI_NATIVE)
+   atari_game_ended = true; // straight to Game Over, not the death's show
+#endif
    damagecount = 0;
    SetBorderColor (0);
 
@@ -3592,6 +3774,12 @@ void QuickSaveGame (void)
    SaveFile(filename,buf,length);
    SafeFree(buf);
 
+#if defined(ATARI_NATIVE)
+#if ATARI_MD_RENDER
+   ATARI_MD_ViewToChunky ((byte *)bufferofs, 2);
+#endif
+   QuarterScreen (&game.picture[0]);
+#else
    s=&game.picture[0];
    for (i=0;i<320;i+=2)
       {
@@ -3606,6 +3794,7 @@ void QuickSaveGame (void)
          *s=*b;
 #endif
       }
+#endif
 
    ScanForSavedGames ();
    which = quicksaveslot;
@@ -3987,8 +4176,13 @@ void DefineKey
 
    do
       {
+#if defined(ATARI_NATIVE)
+      ControlInfo ci;
 
+      ReadAnyControl( &ci );     // LastScan, and the press is taken
+#else
       IN_PumpEvents();
+#endif
 
       //
       // FLASH CURSOR
@@ -4893,10 +5087,14 @@ void DrawCtlButtons (void)
 
 void WaitKeyUp (void)
 {
-   ControlInfo ci;
 #if defined(ATARI_NATIVE)
-   int timeout = GetTicCount() + (VBLCOUNTER / 4);
-#endif
+   // No need: a press is read once, a button again only once it has been up.
+   IN_IgnoreMouseButtons();
+   Keyboard[sc_Space] = 0;
+   Keyboard[sc_Enter] = 0;
+   Keyboard[sc_Escape] = 0;
+#else
+   ControlInfo ci;
 
    IN_IgnoreMouseButtons();
    ReadAnyControl (&ci);
@@ -4905,18 +5103,10 @@ void WaitKeyUp (void)
    {
       ReadAnyControl (&ci);
       RefreshMenuBuf (0);
-#if defined(ATARI_NATIVE)
-      if (GetTicCount() > timeout)
-      {
-         Keyboard[sc_Space] = 0;
-         Keyboard[sc_Enter] = 0;
-         Keyboard[sc_Escape] = 0;
-         break;
-      }
-#endif
       if (Keystate[sc_CapsLock] && Keystate[sc_Q])
          Error("Stuck in WaitKeyUp\n");
    }
+#endif
 }
 
 #define PMOUSE    3
@@ -4941,7 +5131,24 @@ void ReadAnyControl (ControlInfo *ci)
 //   struct Spw_IntPacket packet;
 
 
+#if defined(ATARI_NATIVE)
+   // The keys up to the next one pressed, which is LastScan (0: none): the
+   // rest wait for the next read, so none is missed or read twice. LastScan
+   // is set last, as what follows reads the keyboard's port again and that
+   // sets it to a key still waiting.
+   int scan;
+
+   IN_PumpEvents ();
+   scan = IN_InputUpdateKeyboard ();
+   if (scan == 0x72)             // the keypad's Enter
+      {
+      scan = sc_Enter;
+      Keyboard[sc_Enter] = 1;
+      }
+   menu_mouse_step = dir_None;
+#else
    IN_UpdateKeyboard ();  /* implies IN_PumpEvents() ... */
+#endif
    IN_ReadControl (0, ci);
 
    if (MousePresent && mouseenabled)
@@ -4951,6 +5158,14 @@ void ReadAnyControl (ControlInfo *ci)
 
 #if USE_SDL
       INL_GetMouseDelta(&mousex, &mousey);
+#if defined(ATARI_NATIVE)
+      // Reads come much faster than the mouse moves: a step each time it has
+      // gone far enough since the last.
+      menu_mouse_x += mousex;
+      menu_mouse_y += mousey;
+      mousex = menu_mouse_x;
+      mousey = menu_mouse_y;
+#endif
       if (mousex >= SENSITIVE)
       {
          ci->dir = dir_East;
@@ -4972,6 +5187,13 @@ void ReadAnyControl (ControlInfo *ci)
          ci->dir = dir_North;
          mouseactive = 1;
       }
+#if defined(ATARI_NATIVE)
+      if (mouseactive)
+      {
+         menu_mouse_x = menu_mouse_y = 0;
+         menu_mouse_step = ci->dir;
+      }
+#endif
 
 #elif PLATFORM_DOS
 		// READ MOUSE MOTION COUNTERS
@@ -5088,6 +5310,22 @@ void ReadAnyControl (ControlInfo *ci)
       }
    }
 
+
+#if defined(ATARI_NATIVE)
+   // A button once, as it goes down.
+   {
+   const unsigned now = (ci->button0 ? 1 : 0) | (ci->button1 ? 2 : 0) |
+                        (ci->button2 ? 4 : 0) | (ci->button3 ? 8 : 0);
+   const unsigned pressed = now & ~menu_buttons_held;
+
+   menu_buttons_held = now;
+   ci->button0 = pressed & 1;
+   ci->button1 = pressed & 2;
+   ci->button2 = pressed & 4;
+   ci->button3 = pressed & 8;
+   LastScan = scan;
+   }
+#endif
 
 #if 0
    if (SpaceBallPresent && spaceballenabled)
@@ -6084,7 +6322,11 @@ boolean SliderMenu
       RefreshMenuBuf( 0 );
 
       ReadAnyControl( &ci );
+#if defined(ATARI_NATIVE)
+      if ( ( ( GetTicCount() - timer ) > 2 ) || ( ci.dir != lastdir ) )
+#else
       if ( ( ( GetTicCount() - timer ) > 5 ) || ( ci.dir != lastdir ) )
+#endif
          {
          timer = GetTicCount();
 

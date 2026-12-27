@@ -20,5 +20,6 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
 #include "rt_def.h"
 
 int updatecrc(int,int);
+int UpdateCRCBlock (int crc, const byte *source, unsigned size);
 word CalculateCRC (byte *source, unsigned size);
 

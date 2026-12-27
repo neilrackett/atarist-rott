@@ -100,12 +100,59 @@ int updatecrc(int crc, int c)
 
 //******************************************************************************
 //
+// UpdateCRCBlock ()
+//
+// updatecrc over a run of bytes: a saved game's 57K or so
+//
+//******************************************************************************
+
+int UpdateCRCBlock (int crc, const byte *source, unsigned size)
+{
+#if defined(ATARI_NATIVE)
+   // The CRC stays in 16 bits. The low byte of the next one is the high byte
+   // of this and the table's low byte, so no shift by 8: 58 cycles a byte.
+   const byte * table = (const byte *)crc16tab;
+   unsigned char lo = (unsigned char)crc, hi = (unsigned char)(crc >> 8);
+   unsigned short index;
+
+   while (size > 0)
+      {
+      unsigned short n = size > 0x8000 ? 0x7fff : (unsigned short)(size - 1);
+
+      size -= (unsigned)n + 1;
+      asm volatile (
+         "0: moveq   #0,%[index]                  \n\t"
+         "   move.b  (%[source])+,%[index]        \n\t"
+         "   eor.b   %[lo],%[index]               \n\t"
+         "   add.w   %[index],%[index]            \n\t"
+         "   move.b  1(%[table],%[index].w),%[lo] \n\t"
+         "   eor.b   %[hi],%[lo]                  \n\t"
+         "   move.b  0(%[table],%[index].w),%[hi] \n\t"
+         "   dbra    %[n],0b                      \n\t"
+         : [source] "+a" (source), [lo] "+d" (lo), [hi] "+d" (hi),
+           [n] "+d" (n), [index] "=&d" (index)
+         : [table] "a" (table)
+         : "memory", "cc");
+      }
+   return (hi << 8) | lo;
+#else
+   for (; size > 0; size--)
+      crc = updatecrc (crc, *source++);
+   return crc;
+#endif
+}
+
+//******************************************************************************
+//
 // CalculateCRC ()
 //
 //******************************************************************************
 
 word CalculateCRC (byte *source, unsigned size)
 {
+#if defined(ATARI_NATIVE)
+   return ((word)UpdateCRCBlock (0, source, size));
+#else
    unsigned i;
    int checksum;
 	int tmp;
@@ -119,7 +166,7 @@ word CalculateCRC (byte *source, unsigned size)
       }
 
    return ((word)checksum);
-
+#endif
 }
 
 

@@ -97,7 +97,11 @@ void StartupCinematic ( void )
    cinematictime=0;
    GetCinematicTics ();
    ClearCinematicAbort();
+#if defined(ATARI_NATIVE)
+   profiletics=1; // a movie is its last picture alone: nothing to time
+#else
    ProfileMachine();
+#endif
 }
 
 
@@ -227,7 +231,9 @@ void PlayMovie ( char * name, boolean uselumpy )
    StartupCinematic ( );
    GrabCinematicScript (name, uselumpy);
 
+#if !defined(ATARI_NATIVE) // only the last picture is drawn: it loads its own
    PrecacheCinematic ( );
+#endif
 #if defined(ATARI_NATIVE)
    {
    int safety = static_max_tics;
@@ -300,6 +306,15 @@ void R_DrawFilmColumn (byte * buf)
 	fracstep = cin_iscale;
 	frac = cin_texturemid + (cin_yl-cin_ycenter)*fracstep;
 
+#if defined(ATARI_NATIVE)
+	if (fracstep == (1<<SFRACBITS)) { /* its own size, as the title is */
+		const byte *src = cin_source + (frac>>SFRACBITS);
+
+		for (; count > 0; count--, dest += iGLOBAL_SCREENWIDTH)
+			*dest = *src++;
+		return;
+	}
+#endif
 	while (count--) {
 		*dest = cin_source[(frac>>SFRACBITS)];
 		dest += iGLOBAL_SCREENWIDTH;

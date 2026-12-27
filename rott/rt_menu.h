@@ -114,6 +114,10 @@ extern int py;
 extern int bufferheight;
 extern int bufferwidth;
 extern boolean loadedgame;
+#if defined(ATARI_NATIVE)
+void MN_InputStart (void);
+void ScanForSavedGames ();
+#endif
 extern int FXMode;
 extern int MusicMode;
 

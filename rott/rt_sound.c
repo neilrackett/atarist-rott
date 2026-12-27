@@ -51,6 +51,7 @@ Foundation, Inc., 59 Temple Place - Suite 330, Boston, MA  02111-1307, USA.
 #include "rt_net.h"
 
 #include "rt_str.h"
+#include "atari_menubench.h"
 #if defined(ATARI_NATIVE)
 #include "atari_sfx.h"
 #include "atari_music.h"
@@ -437,6 +438,7 @@ int SD_PlayIt ( int sndnum, int angle, int distance, int pitch )
  
   voice = FX_PlayWAV3D( snd, pitch, angle, distance,
      sounds[sndnum].priority, (unsigned long) sndnum );
+  ATARI_MENU_NOTE('S', sndnum);
  
     
    if ( voice < FX_Ok )
