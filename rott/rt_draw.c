@@ -5355,6 +5355,16 @@ void DoZIntro (void)
 
 
 
+#if defined(__MINT__)
+// The screen is 320x200 and no more: 400 rows of it took what follows it in
+// memory along and put that back each frame, the clock's count among it.
+#define BACKGROUNDROWS 200
+#define BACKGROUNDSIZE (BACKGROUNDROWS*linewidth)
+#else
+#define BACKGROUNDROWS 400
+#define BACKGROUNDSIZE (800*linewidth)
+#endif
+
 //******************************************************************************
 //
 // DrawBackground
@@ -5366,7 +5376,7 @@ void DrawBackground ( byte * bkgnd )
 //   int plane;
    int size;
 
-   size=linewidth*400;
+   size=linewidth*BACKGROUNDROWS;
 
 #ifdef DOS
    for (plane=0;plane<4;plane++)
@@ -5390,7 +5400,7 @@ void PrepareBackground ( byte * bkgnd )
 //   int plane;
    int size;
 
-   size=linewidth*400;
+   size=linewidth*BACKGROUNDROWS;
 
 #ifdef DOS
    for (plane=0;plane<4;plane++)
@@ -5624,7 +5634,7 @@ void DoEndCinematic ( void )
 
    MU_StartSong(song_youwin);
 
-   bkgnd=SafeMalloc(800*linewidth);
+   bkgnd=SafeMalloc(BACKGROUNDSIZE);
 
    trilogo=W_GetNumForName("trilogo");
    world=W_GetNumForName("ap_wrld");
@@ -6037,7 +6047,7 @@ void DoTransmitterExplosion ( void )
    int i;
 
    VL_ClearVideo(0);
-   back=SafeMalloc(800*linewidth);
+   back=SafeMalloc(BACKGROUNDSIZE);
 
    CalcTics();
    CalcTics();
@@ -6190,7 +6200,7 @@ void DoBurningCastle ( void )
 
    LastScan=0;
    VL_ClearVideo(0);
-   back=SafeMalloc(800*linewidth);
+   back=SafeMalloc(BACKGROUNDSIZE);
 
    DrawNormalSprite(0,0,W_GetNumForName("finale"));
    PrepareBackground ( back );
@@ -6208,7 +6218,7 @@ void DoFailedScreen ( void )
 {
    byte * back;
 
-   back=SafeMalloc(800*linewidth);
+   back=SafeMalloc(BACKGROUNDSIZE);
 
    VL_DrawPostPic (W_GetNumForName("trilogo"));
    PrepareBackground ( back );
@@ -6224,7 +6234,7 @@ void DoTryAgainScreen ( void )
 {
    byte * back;
 
-   back=SafeMalloc(800*linewidth);
+   back=SafeMalloc(BACKGROUNDSIZE);
 
    VL_DrawPostPic (W_GetNumForName("trilogo"));
    PrepareBackground ( back );
@@ -6274,7 +6284,7 @@ void DestroyEarth ( void )
    int i;
 
    VL_ClearVideo(0);
-   back=SafeMalloc(800*linewidth);
+   back=SafeMalloc(BACKGROUNDSIZE);
 
    CalcTics();
    CalcTics();
@@ -6336,7 +6346,7 @@ void PlayerQuestionScreen ( void )
 {
    byte * back;
 
-   back=SafeMalloc(800*linewidth);
+   back=SafeMalloc(BACKGROUNDSIZE);
 
    VL_DrawPostPic (W_GetNumForName("trilogo"));
    PrepareBackground ( back );
@@ -6382,7 +6392,7 @@ void DoYouWin ( void )
    pic_t * pic;
    byte * back;
 
-   back=SafeMalloc(800*linewidth);
+   back=SafeMalloc(BACKGROUNDSIZE);
    LastScan=0;
    VL_ClearVideo(0);
    pic = (pic_t *) W_CacheLumpNum (W_GetNumForName ("mmbk"), PU_CACHE, Cvt_pic_t, 1);
@@ -6402,7 +6412,7 @@ void DoFinalEnd ( void )
    pic_t * pic;
    byte * back;
 
-   back=SafeMalloc(800*linewidth);
+   back=SafeMalloc(BACKGROUNDSIZE);
    LastScan=0;
    VL_ClearVideo(0);
    pic = (pic_t *) W_CacheLumpNum (W_GetNumForName ("mmbk"), PU_CACHE, Cvt_pic_t, 1);
@@ -6638,7 +6648,7 @@ void DIPCredits ( void )
 {
    byte * back;
 
-   back=SafeMalloc(800*linewidth);
+   back=SafeMalloc(BACKGROUNDSIZE);
 
    VL_DrawPostPic (W_GetNumForName("trilogo"));
    PrepareBackground ( back );
@@ -7022,7 +7032,7 @@ void DoCreditScreen ( void )
    viewwidth = 320;//MAXSCREENWIDTH;
    viewheight = 200;//MAXSCREENHEIGHT;
 
-   bkgnd=SafeMalloc(800*linewidth);
+   bkgnd=SafeMalloc(BACKGROUNDSIZE);
 
    trilogo=W_GetNumForName("trilogo");
    VL_DrawPostPic (trilogo);
