@@ -18,6 +18,7 @@
 #ifndef MDEMU_H
 #define MDEMU_H
 
+#include <stdbool.h>
 #include <stdint.h>
 
 /* `sd_root` is a host directory standing in for the SD card; the firmware
@@ -29,6 +30,13 @@ uint16_t mdemu_rom4_word(uint32_t offset);
 
 /* A read of ROM3; `addr16` is the low 16 bits of the address. */
 void mdemu_rom3_read(uint32_t addr16);
+
+/* The launch API: the firmware's UUID, the only other app on the card, and
+ * how often the firmware restarted into Booster (it carries on here). */
+#define MDEMU_UUID "801e2a14-a081-490f-8238-dda4b6205b47"
+extern const char *mdemu_installed;
+extern bool mdemu_card_error;
+extern int mdemu_restarts;
 
 /* Write the rendered view of every Nth frame to <dir>/mdNNNNN.ppm. */
 void mdemu_dump_frames(const char *dir, int every);

@@ -22,6 +22,7 @@
 #include "debug.h"
 #include "ff.h"
 #include "hardware/sync.h"
+#include "md_launch.h"
 #include "md_music.h"
 #include "md_pack.h"
 #include "md_proto.h"
@@ -36,10 +37,10 @@
 
 /* memmap_rp.ld parks buffers (MD_CART_HOLE) in two holes the protocol
  * leaves in the cartridge window: CART_HOLE_A at $E680-$EFFF, CART_HOLE_B
- * at $F200-$FFFF. */
+ * at $F260-$FFFF. */
 _Static_assert(MD_FRAME_END <= 0xE680 && MD_TOKEN_OFFSET >= 0xF000,
                "the protocol now uses CART_HOLE_A: see memmap_rp.ld");
-_Static_assert(MD_RESULT_OFFSET + MD_RESULT_SIZE <= 0xF200,
+_Static_assert(MD_LAUNCH_OFFSET + MD_LAUNCH_BYTES <= 0xF260,
                "the protocol now uses CART_HOLE_B: see memmap_rp.ld");
 
 /* The view is rendered here, one PLAYPAL index per pixel, then converted
@@ -664,6 +665,9 @@ static void dispatch(const md_cmd_t *c) {
   switch (c->command_id) {
     case MD_CMD_HELLO:
       cmd_hello(w, n);
+      break;
+    case MD_CMD_LAUNCH:
+      md_launch_command(c);
       break;
     case MD_CMD_IDLE:
       break;

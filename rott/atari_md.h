@@ -29,8 +29,8 @@
 extern int atari_md_active;
 #define ATARI_MD_Active() (atari_md_active)
 
-/* Startup, after the WADs are open: find the firmware, or have Booster load
- * it, and say hello. */
+/* Startup, after the WADs are open: find the firmware, or have the
+ * Multi-device load it, and say hello. */
 void ATARI_MD_Init(void);
 
 /* rt_ted.c's precache list for the level being set up (PreCache). */

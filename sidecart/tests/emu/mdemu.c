@@ -15,6 +15,7 @@
 #include "ff.h"
 #include "hardware/flash.h"
 #include "md_core1.h"
+#include "md_launch.h"
 #include "md_main.h"
 #include "md_music.h"
 #include "md_proto.h"
@@ -159,6 +160,18 @@ void md_music_command(unsigned action, int lump, bool loop, unsigned volume) {
 }
 void md_music_service(void) {}
 
+/* ---- launching another app -------------------------------------------- */
+
+const char *mdemu_installed = "";
+int mdemu_restarts;
+bool mdemu_card_error;
+int md_launch_find(const char *uuid) {
+  if (mdemu_card_error) return MD_LAUNCH_CARD_ERROR;
+  return strcmp(uuid, mdemu_installed) == 0 ? MD_LAUNCH_OK
+                                            : MD_LAUNCH_NOT_INSTALLED;
+}
+void md_launch_restart(void) { mdemu_restarts++; }
+
 /* ---- frame dumps ------------------------------------------------------ */
 
 static const char *s_dump_dir;
@@ -222,6 +235,7 @@ int mdemu_init(const char *sd_root) {
   md_proto_init((uintptr_t)s_rom4);
   md_main_init((uintptr_t)s_rom4, "/rott", true);
   md_main_ready();
+  md_launch_start((uintptr_t)s_rom4, MDEMU_UUID);
   return 0;
 }
 

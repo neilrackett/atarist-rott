@@ -21,7 +21,7 @@
 
 #define RESET_WATCHDOG_TIMEOUT 20  // 20 ms
 
-/* MD/DOOM: "go to the Booster" from inside a running app. Jumping there
+/* "Go to the Booster" from inside a running app (md_launch.c). Jumping there
  * directly would hand the Booster a chip with this app's PIO, DMA and
  * second core still live -- the proven jump in main() happens before
  * any of that is set up. So reboot instead, leaving a note in a

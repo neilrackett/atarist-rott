@@ -46,6 +46,21 @@ static inline uint32_t __not_in_flash_func(next_seed)(void) {
   return s_seed_state | 1u;
 }
 
+/* Release the ST: token back, then a fresh seed (the stub waits for
+ * token == its value AND seed != its value). */
+static inline void release(const uint16_t *payload) {
+  *s_token = TPROTO_GET_RANDOM_TOKEN(payload);
+  *s_seed = next_seed();
+}
+
+/* From the main loop, so not in RAM, where a debug build has 16 bytes left
+ * before commemul.c's ring moves up 4 KB. */
+void md_proto_release(const md_cmd_t *c) {
+  const uint32_t irq = save_and_disable_interrupts();
+  release(c->payload);
+  restore_interrupts(irq);
+}
+
 static void __not_in_flash_func(on_command)(const TransmissionProtocol *p) {
   const uint32_t head = s_head;
   if (head - s_tail >= MD_PROTO_SLOTS) {
@@ -63,10 +78,7 @@ static void __not_in_flash_func(on_command)(const TransmissionProtocol *p) {
   s_head = head + 1u;
   md_proto_cmds++;
 
-  /* Release the ST: token back, then a fresh seed (the stub waits for
-   * token == its value AND seed != its value). */
-  *s_token = TPROTO_GET_RANDOM_TOKEN(p->payload);
-  *s_seed = next_seed();
+  if (c->command_id != MD_CMD_LAUNCH) release(c->payload);
 }
 
 static void __not_in_flash_func(on_checksum_error)(

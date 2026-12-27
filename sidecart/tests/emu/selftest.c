@@ -5,7 +5,8 @@
  * selftest.c - drive the MD/ROTT firmware emulator the way ROTT.TOS does,
  * encoding each command word for word as sidecart_stubs.S puts it on the bus,
  * and check the answers: HELLO against the real WAD, ECHO packets (M1's
- * "no dropped bytes over 10,000 packets"), a test-pattern frame.
+ * "no dropped bytes over 10,000 packets"), a test-pattern frame, and the
+ * launch API as rott/sidecart.c uses it.
  *
  *   selftest <sd_root> <out_dir>
  */
@@ -78,6 +79,27 @@ static int send_write(uint16_t cmd, const uint8_t *buf, unsigned bytes,
   }
   bus(sum);
   return wait_token(d2);
+}
+
+static uint32_t launch_long(int word) {
+  return rom4l(MD_LAUNCH_OFFSET + 2 * word);
+}
+
+/* sidecart_launch in rott/sidecart.c, after its check of the magic; `skip`
+ * words of the UUID are left out. */
+static int launch(const uint16_t uuid[8], int skip) {
+  const uint32_t token = rom4l(MD_SEED_OFFSET);
+  uint16_t frame[12] = {MD_CMD_LAUNCH, (uint16_t)(20 - 2 * skip),
+                        (uint16_t)token, (uint16_t)(token >> 16)};
+  uint16_t sum = 0;
+  for (int i = 0; i < 8; i++) frame[4 + i] = uuid[i ^ 1];
+  bus(0xABCD);
+  for (int i = 0; i < 12 - skip; i++) {
+    sum += frame[i];
+    bus(frame[i]);
+  }
+  bus(sum);
+  return wait_token(token) ? -1 : (int)(int32_t)launch_long(MD_LA_RESULT);
 }
 
 static int fails;
@@ -176,6 +198,40 @@ int main(int argc, char **argv) {
     CHECK(st(MD_ST_READY_SEQ) == 1, "TEST published (seq %u)", st(MD_ST_READY_SEQ));
     CHECK(st(MD_ST_VIEW_W) == 320 && st(MD_ST_VIEW_H) == 168, "TEST size");
     CHECK(send_sync(MD_CMD_IDLE, 0, 0) == 0, "IDLE token");
+  }
+
+  /* The launch API: this firmware, one that isn't there, a card that can't be
+   * read, half a UUID, and one that is there, which leaves the block ready for
+   * Booster. */
+  {
+    static const uint16_t own[8] = {0x801e, 0x2a14, 0xa081, 0x490f,
+                                    0x8238, 0xdda4, 0xb620, 0x5b47};
+    static const uint16_t other[8] = {0x1805, 0xc20c, 0x5b83, 0x4ea1,
+                                      0x9264, 0x6fe1, 0x3da4, 0x48a0};
+    mdemu_installed = "1805c20c-5b83-4ea1-9264-6fe13da448a1";
+    CHECK(launch_long(MD_LA_MAGIC) == MD_LAUNCH_MAGIC, "launch magic");
+    for (int i = 0; i < 8; i++) {
+      CHECK(rom4w(MD_LAUNCH_OFFSET + 2 * (MD_LA_UUID + i)) == own[i],
+            "launch block's UUID, word %d", i);
+    }
+    CHECK(launch(own, 0) == 1, "launch: already running");
+    CHECK(launch(other, 0) == MD_LAUNCH_NOT_INSTALLED, "launch: not installed");
+    mdemu_card_error = true;
+    CHECK(launch(own, 0) == 1, "launch: running, with a card error");
+    CHECK(launch(other, 0) == MD_LAUNCH_CARD_ERROR, "launch: card error");
+    mdemu_card_error = false;
+    mdemu_installed = "1805c20c-5b83-4ea1-9264-6fe13da448a0";
+    CHECK(launch(other, 4) == MD_LAUNCH_BAD_UUID, "launch: half a UUID");
+    CHECK(mdemu_restarts == 0 && launch_long(MD_LA_MAGIC) == MD_LAUNCH_MAGIC,
+          "still running after those");
+    CHECK(st(MD_ST_ERRORS) == 0, "launch errors %04x", st(MD_ST_ERRORS));
+    CHECK(launch(other, 0) == 1, "launch: installed");
+    CHECK(mdemu_restarts == 1, "restarted into Booster");
+    CHECK(launch_long(MD_LA_MAGIC) == MD_LAUNCH_HANDOVER, "handover magic");
+    for (int i = 0; i < 8; i++) {
+      CHECK(rom4w(MD_LAUNCH_OFFSET + 2 * (MD_LA_UUID + i)) == other[i ^ 1],
+            "handover UUID, word %d", i);
+    }
   }
 
   printf(fails ? "selftest: %d failure(s)\n" : "selftest: OK\n", fails);

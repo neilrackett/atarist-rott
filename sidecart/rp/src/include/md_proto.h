@@ -7,7 +7,8 @@
  *              (commemul) raises an interrupt after every cart-bus read;
  *              the handler runs atarist-stdoom's tprotocol parser over the
  *              new samples, queues each complete, checksummed command and
- *              releases the ST by writing its token back straight away.
+ *              releases the ST by writing its token back straight away
+ *              (MD_CMD_LAUNCH's waits for its result: md_launch.c).
  *
  * The ST therefore never waits for the MD to finish anything: a command
  * costs exactly its upload time. Commands are consumed in order by the
@@ -50,6 +51,10 @@ void md_proto_init(uintptr_t rom_base);
 /* Oldest queued command, or NULL. Stays valid until md_proto_pop(). */
 md_cmd_t *md_proto_peek(void);
 void md_proto_pop(void);
+
+/* Release the ST from a command by writing its token back. Only for
+ * MD_CMD_LAUNCH: the interrupt does it for the others. */
+void md_proto_release(const md_cmd_t *c);
 
 /* Payload helpers: the command's words after the token. */
 static inline const uint16_t *md_cmd_words(const md_cmd_t *c) {

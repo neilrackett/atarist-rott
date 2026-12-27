@@ -17,10 +17,9 @@
 #define SIDECART_CMD_LAUNCH 2
 #define SIDECART_TRIES 3
 #define SIDECART_TIMEOUT 50 /* VBLs, each try */
-#define SIDECART_STABLE 25  /* VBLs */
 
-/* The cookie points at two longs in the cartridge: magic and result. It
- * outlives Booster, the magic doesn't. */
+/* The cookie points at three things in the cartridge: a long that is the magic
+ * while the firmware answers, the result as a long, and the firmware's UUID. */
 static volatile const long *sidecart_api(void) {
   long api = 0;
   return Getcookie(SIDECART_COOKIE, &api) == C_FOUND
@@ -36,6 +35,18 @@ int sidecart_present(void) {
 int sidecart_can_launch(void) {
   volatile const long *api = sidecart_api();
   return api && *api == SIDECART_API_MAGIC;
+}
+
+int sidecart_running(const unsigned short uuid[8]) {
+  volatile const unsigned short *running;
+  int i;
+
+  if (!sidecart_can_launch()) return 0;
+
+  running = (volatile const unsigned short *)(sidecart_api() + 2);
+  for (i = 0; i < 8; i++)
+    if (running[i] != uuid[i]) return 0;
+  return 1;
 }
 
 int sidecart_launch(const unsigned short uuid[8]) {
@@ -57,21 +68,21 @@ int sidecart_launch(const unsigned short uuid[8]) {
   for (tries = SIDECART_TRIES; tries--;) {
     for (i = 0; i < 14; i++) (void)rom3[frame[i]];
     for (i = SIDECART_TIMEOUT; i--;) {
-      if (SIDECART_TOKEN == token) return (int)sidecart_api()[1];
+      /* A new seed as well: the old one can equal the token from the start */
+      if (SIDECART_TOKEN == token && SIDECART_SEED != token)
+        return (int)sidecart_api()[1];
       Vsync();
     }
   }
   return -1;
 }
 
-int sidecart_wait(int (*ready)(void), int seconds) {
-  int vbls = seconds * 50, stable = 0;
+int sidecart_wait(const unsigned short uuid[8], int seconds) {
+  int vbls = seconds * 50;
 
   while (vbls-- > 0) {
+    if (sidecart_running(uuid)) return 1;
     Vsync();
-    /* Booster is still there until the Multi-device restarts */
-    stable = !sidecart_can_launch() && ready() ? stable + 1 : 0;
-    if (stable == SIDECART_STABLE) return 1;
   }
   return 0;
 }

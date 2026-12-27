@@ -162,8 +162,29 @@
 #define MD_WCS_DONE 2  /* in place under HELLO's name: send HELLO again  */
 #define MD_WCS_ERROR 3 /* stopped; why is in the result text              */
 
+/* Booster's launch API (its docs/LAUNCH-API.md), at this address in every
+ * firmware that has it: the STMD cookie points here, and outlives them all.
+ * rott/sidecart.c is the ST's side. Its longs are high word first, for the
+ * ST to read whole, unlike this protocol's own. */
+#define MD_LAUNCH_OFFSET 0xF240
+#define MD_LAUNCH_BYTES 24
+#define MD_LA_MAGIC 0  /* long: MD_LAUNCH_MAGIC while commands are taken     */
+#define MD_LA_RESULT 2 /* long: MD_LAUNCH_* below                            */
+#define MD_LA_UUID 4   /* 8 words: the running firmware's UUID               */
+#define MD_LAUNCH_MAGIC 0x53544D31UL /* 'STM1' */
+#define MD_LAUNCH_OK 1             /* loading, or already running            */
+#define MD_LAUNCH_NOT_INSTALLED 0  /* its files are not on the SD card       */
+#define MD_LAUNCH_CARD_ERROR (-2)  /* the SD card can't be read              */
+#define MD_LAUNCH_BAD_UUID (-3)    /* the command doesn't carry a UUID       */
+/* Left for Booster across the restart, with the UUID of the app to launch
+ * as the command carried it. */
+#define MD_LAUNCH_HANDOVER 0x4C4E4348UL /* 'LNCH' */
+
 #if (MD_WADCOPY_OFFSET < MD_RESULT_OFFSET + MD_RESULT_SIZE)
 #error "the WAD copy's progress overlaps the result text"
+#endif
+#if (MD_LAUNCH_OFFSET < MD_WADCOPY_OFFSET + 6)
+#error "the launch block overlaps the WAD copy's progress"
 #endif
 #if (MD_YM_NEWEST_OFFSET < MD_READY_OFFSET + 2) || \
     (MD_YM_SLOT_OFFSET < MD_YM_NEWEST_OFFSET + 2) || \
@@ -253,6 +274,12 @@
  * then a buffer of at most MD_CMD_MAX_BYTES. Sync commands carry d3, d4. */
 
 #define MD_CMD_MAX_BYTES 2048
+
+/* LAUNCH (sync, d3-d6 = a UUID). Booster's command, with its number, sent by
+ * rott/sidecart.c and other programs: replace this firmware with another
+ * installed app. The one command answered in the main loop, its result in
+ * MD_LA_RESULT before the token. */
+#define MD_CMD_LAUNCH 0x0002
 
 /* HELLO (write). d3 = MD_HELLO_MAGIC, d4 = MD_PROTOCOL_VERSION,
  * d5 = MD_HELLO_* flags. Buffer: md_hello words (below). The MD fills the

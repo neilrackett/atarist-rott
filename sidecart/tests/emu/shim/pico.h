@@ -30,6 +30,8 @@ typedef struct {
 } emu_timer_hw_t;
 extern emu_timer_hw_t *timer_hw;
 
+static inline void sleep_ms(uint32_t ms) { (void)ms; }
+
 typedef void (*irq_handler_t)(void);
 
 #endif

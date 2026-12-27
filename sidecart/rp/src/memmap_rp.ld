@@ -39,14 +39,14 @@ MEMORY
     ROM_IN_RAM (rwx) : ORIGIN = 0x20030000, LENGTH = 64K
     /* MD/ROTT: two holes the protocol leaves in the cartridge window
        (rott_md_protocol.h): after the second frame buffer up to the token
-       at $F000, and after the result block at $F100. Ordinary SRAM the ST
+       at $F000, and after the launch block at $F240. Ordinary SRAM the ST
        never reads, so a few frame-scoped buffers are parked there
        (MD_CART_HOLE in rott/r_local.h), leaving main RAM a heap big enough
        for the settings at boot (see the heap ASSERT below). They overlap
        ROM_IN_RAM, whose section is empty; md_main.c checks the protocol
        still leaves them free. */
     CART_HOLE_A (rw) : ORIGIN = 0x2003E680, LENGTH = 0x980
-    CART_HOLE_B (rw) : ORIGIN = 0x2003F200, LENGTH = 0xE00
+    CART_HOLE_B (rw) : ORIGIN = 0x2003F260, LENGTH = 0xDA0
     SCRATCH_X(rwx) : ORIGIN = 0x20040000, LENGTH = 4k
     SCRATCH_Y(rwx) : ORIGIN = 0x20041000, LENGTH = 4k
     BOOSTER_APP_FLASH(r) : ORIGIN = 0x10120000, LENGTH = 768K /* Size of the flash for the booster app */ 

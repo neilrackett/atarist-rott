@@ -60,6 +60,14 @@ shareware `HUNTBGIN.WAD` (with `HUNTBGIN.RTL`, `HUNTBGIN.RTC` and
    It takes under a minute; then the game starts with the Multi-device
    as usual. Esc cancels the copy, and the game uses the ST renderer.
 
+Once it's installed, `ROTT.TOS` can also do step 3 itself: when Booster or
+another game's accelerator is running, it has the Multi-device load the
+ROTT Accelerator, and waits for it without a restart. Both it and the
+firmware it replaces need Booster's launch API (`docs/LAUNCH-API.md` in
+[rp2-booster-bootloader](https://github.com/sidecartridge/rp2-booster-bootloader)),
+which the ROTT Accelerator has from v1.4.0-beta.9, so another game can
+load its own in turn.
+
 To go back to Booster, power on the ST while holding the SELECT button on
 the Multi-device.
 
@@ -162,8 +170,10 @@ overlapping it with the next.
 | `rp/src/rott/`                              | ROTT's renderer (engine, walls, planes, sprites, text) against a mirror of the ST's world              |
 | `rp/src/md_video.c`                         | The ST's 16 colours and dither, as the ST says (or the old median cut), and chunky-to-planar           |
 | `rp/src/md_pack.c`                          | Level packs in flash, and the demand-loading ring                                                      |
+| `rp/src/md_launch.c`                        | Booster's launch API: another game can have its own accelerator loaded instead                         |
+| `../rott/sidecart.c`                        | The launch API's ST side, a copy of Booster's `examples/atarist/sidecart.c`                            |
 | `rp/src/md_music.c`                         | Music: the ST build's player (`../rott/audiolib/atari_music.c`) on a timer, the song read from the WAD |
-| `target/atarist/`                           | The 1 KB cartridge header and boot message                                                             |
+| `target/atarist/`                           | The 1 KB cartridge header, boot message and `STMD` cookie                                              |
 
 **Level packs.** The flash window for graphics is 896 KB; one shareware
 level can ask for 1.6 MB, and the whole WAD holds 4.5 MB. When a level
@@ -266,7 +276,8 @@ cmp ../build/check/LOGIC.TXT /path/to/reference/LOGIC.TXT
 seconds with no emulator: `libmdemu` is the firmware with the Pico SDK,
 flash and FatFs replaced (and no music); `selftest` drives the command
 protocol word for word the way `ROTT.TOS` does (HELLO against the real
-WAD, 10,000 ECHO packets, a test pattern), and `packtest` plays 3,000
+WAD, 10,000 ECHO packets, a test pattern) and the launch API, and
+`packtest` plays 3,000
 random frames against the level pack and its on-demand loading.
 
 ```sh

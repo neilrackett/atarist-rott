@@ -122,6 +122,7 @@ target_sources(${PROJECT_NAME} PRIVATE
         gconfig.c
         hw_config.c
         md_core1.c
+        md_launch.c
         md_main.c
         md_music.c
         md_pack.c

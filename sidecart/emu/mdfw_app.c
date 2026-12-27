@@ -14,6 +14,7 @@
 #include <string.h>
 
 #include "md_core1.h"
+#include "md_launch.h"
 #include "md_main.h"
 #include "md_proto.h"
 #include "mdfw.h"
@@ -35,6 +36,14 @@ void md_core1_wait(void) {
 }
 void md_core1_park(void) {}
 void md_core1_unpark(void) {}
+
+/* ---- Launching: there is no Booster here to load another app -------- */
+
+int md_launch_find(const char *uuid) {
+  (void)uuid;
+  return MD_LAUNCH_NOT_INSTALLED;
+}
+void md_launch_restart(void) {}
 
 /* ---- Frame dumps --------------------------------------------------- */
 
@@ -119,6 +128,7 @@ static int app_init(void) {
   md_proto_init(rom4);
   md_main_init(rom4, "/rott", true);
   md_main_ready();
+  md_launch_start(rom4, "801e2a14-a081-490f-8238-dda4b6205b47");
   return 0;
 }
 

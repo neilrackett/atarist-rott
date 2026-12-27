@@ -482,8 +482,8 @@ static int report_wad_problem(int errors, const char *name, long size) {
   return MD_WAD_COPY && (md_caps & MD_CAP_WAD_COPY) && copy_wad(name, size);
 }
 
-/* The ROTT Accelerator in Booster's app list, the UUID it is released with:
- * 801e2a14-a081-490f-8238-dda4b6205b47 */
+/* The ROTT Accelerator in the Multi-device's app list, the UUID it is released
+ * with: 801e2a14-a081-490f-8238-dda4b6205b47 */
 static const unsigned short md_app_uuid[8] = {0x801e, 0x2a14, 0xa081, 0x490f,
                                               0x8238, 0xdda4, 0xb620, 0x5b47};
 
@@ -501,9 +501,9 @@ void ATARI_MD_Init(void) {
 
   atari_md_active = 0;
   sidecart_md_bus_begin();
-  if (sidecart_launch(md_app_uuid) > 0) {
+  if (!sidecart_md_present() && sidecart_launch(md_app_uuid) > 0) {
     printf("Loading ROTT Accelerator...\n");
-    sidecart_wait(sidecart_md_present, 60);
+    sidecart_wait(md_app_uuid, 60);
   }
   sidecart_md_bus_end();
   if (!sidecart_md_present()) {

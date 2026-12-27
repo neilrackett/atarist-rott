@@ -568,6 +568,18 @@ ROTT Accelerator (MD/ROTT in the source; SidecarTridge Multi-device renderer)
   Esc cancels, read through TOS, which still has the keyboard at
   startup), written to `/rott/WADCOPY.TMP` and renamed, then HELLOs
   again. Not in autotest or logic-check builds.
+- Launch API (Booster's `docs/LAUNCH-API.md`): `rott/sidecart.c` and `.h`
+  are copies of Booster's `examples/atarist/`, so change them there and
+  copy. The block at `$FAF240` is at the same address in every firmware,
+  because the `STMD` cookie points at it and outlives them. `md_launch.c`
+  answers command 2 in the main loop, the only command whose token waits
+  for its result, then leaves the UUID in the cartridge window's RAM and
+  reboots into Booster, which loads the app. In EmuMD the boot stub, and so
+  the cookie, only runs without a GEMDOS drive (`harddrive =`), and a command
+  is answered at once, which hides a client that doesn't wait for it: the
+  seed must change as well as the token come back, as both can start at zero.
+  Run on real hardware: `ROTT.TOS` loading the Accelerator from Booster, and
+  another program replacing it with MD/Net.
 - Startup text: TOS's console needs `\r\n`. libcmini's `printf` sends
   one for each `\n`, but GCC turns a constant `printf("...\n")` into
   `puts()`, which doesn't, so the native build has `-fno-builtin-printf`

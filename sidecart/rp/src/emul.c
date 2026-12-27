@@ -17,15 +17,38 @@
 #include "constants.h"
 #include "debug.h"
 #include "ff.h"
+#include "gconfig.h"
 #include "md_core1.h"
+#include "md_launch.h"
 #include "md_main.h"
 #include "md_proto.h"
 #include "memfunc.h"
 #include "pico/stdlib.h"
+#include "reset.h"
 #include "romemul.h"
+#include "rott_md_protocol.h"
 #include "sdcard.h"
 #include "settings/settings.h"
 #include "target_firmware.h"
+
+/* md_launch.c's platform: Booster loads an app from its two files. */
+int md_launch_find(const char *uuid) {
+  static const char *const extensions[] = {"json", "uf2"};
+  const SettingsConfigEntry *folder =
+      settings_find_entry(gconfig_getContext(), PARAM_APPS_FOLDER);
+  char path[256];
+  if (!folder) return MD_LAUNCH_NOT_INSTALLED;
+  for (int i = 0; i < 2; i++) {
+    snprintf(path, sizeof(path), "%s/%s.%s", folder->value, uuid,
+             extensions[i]);
+    const FRESULT res = f_stat(path, NULL);
+    if (res == FR_NO_FILE || res == FR_NO_PATH) return MD_LAUNCH_NOT_INSTALLED;
+    if (res != FR_OK) return MD_LAUNCH_CARD_ERROR;
+  }
+  return MD_LAUNCH_OK;
+}
+
+void md_launch_restart(void) { reset_reboot_to_booster(); }
 
 void emul_start(void) {
   const char *folderName = "/rott";
@@ -52,6 +75,7 @@ void emul_start(void) {
 
   md_main_init(rom_base, folderName, sd_ok);
   md_main_ready();
+  md_launch_start(rom_base, CURRENT_APP_UUID_KEY);
   for (;;) {
     md_main_poll();
   }
