@@ -712,6 +712,15 @@ ROTT Accelerator (MD/ROTT in the source; SidecarTridge Multi-device renderer)
   Esc cancels, read through TOS, which still has the keyboard at
   startup), written to `/rott/WADCOPY.TMP` and renamed, then HELLOs
   again. Not in autotest or logic-check builds.
+- No Accelerator: `sidecart_present()` tells a Multi-device running something
+  else from none, by the program name in the cartridge header (`TERM`: Booster
+  v2.0.6 to v2.6.0 and the apps from its template; `MD...`: Neil's), without
+  sending anything. Found, `ATARI_MD_Init` suggests installing the Accelerator
+  and waits for a key or 10 seconds; if not, it says where to download it. An
+  app showing another cartridge's ROM (the ROM emulator) isn't found, nor are
+  `MEGADRV`, `PICO3D` and `DEMO`. With a GEMDOS drive Hatari's own header
+  (`HATARI.TOS`) covers the cartridge's, EmuMD's too: test with
+  `--cartridge` or `--md-firmware` and a disk image (`--acsi`) on EmuTOS.
 - Startup text: TOS's console needs `\r\n`. libcmini's `printf` sends
   one for each `\n`, but GCC turns a constant `printf("...\n")` into
   `puts()`, which doesn't, so the native build has `-fno-builtin-printf`

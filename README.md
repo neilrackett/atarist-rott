@@ -92,7 +92,7 @@ As well as taking the load off the ST, it brings back some of what the ST versio
 - On-screen messages
 - On a TT or a Falcon, the view in the game's own 256 colours (firmware v1.4.0-beta.8 or later; older firmware keeps ST Low's 16)
 
-`ROTT.TOS` looks for the ROTT Accelerator when it starts and falls back to the ST renderer if it isn't there, so there's still only one version to install. While the Accelerator is rendering, a small yellow lightning bolt shows on the bottom status bar.
+`ROTT.TOS` looks for the ROTT Accelerator when it starts and falls back to the ST renderer if it isn't there, so there's still only one version to install. If it finds a Multi-device running something else, it suggests the Accelerator and waits for a key, or 10 seconds, before it carries on. While the Accelerator is rendering, a small yellow lightning bolt shows on the bottom status bar.
 
 It can be installed from the SidecarTridge Multi-device app store or manually: see the [ROTT Accelerator readme](sidecart/README.md) for installation, testing and build instructions.
 

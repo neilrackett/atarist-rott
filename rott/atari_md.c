@@ -481,6 +481,21 @@ static int report_wad_problem(int errors, const char *name, long size) {
   return MD_WAD_COPY && (md_caps & MD_CAP_WAD_COPY) && copy_wad(name, size);
 }
 
+/* There's a Multi-device, but it isn't running the Accelerator. Waits for a
+ * key (TOS still has the keyboard), or 10 seconds. */
+static void suggest_accelerator(void) {
+  long t0;
+  printf("\n*** Install ROTT Accelerator ***\n"
+         "Play ROTT at up to 30fps by installing\n"
+         "the accelerator on your SidecarT\n\n"
+         "Press any key to play without it\n\n");
+  while (Cconis()) Cnecin(); /* keys pressed while it loaded */
+  t0 = I_GetTimeMS();
+  while (!Cconis() && I_GetTimeMS() - t0 < 10000) {
+  }
+  if (Cconis()) Cnecin();
+}
+
 void ATARI_MD_Init(void) {
 #if (SHAREWARE)
   static const char wadname[] = "HUNTBGIN.WAD";
@@ -495,11 +510,13 @@ void ATARI_MD_Init(void) {
 
   atari_md_active = 0;
   if (!sidecart_md_present()) {
-    /* No Multi-device, or other firmware on it: where to get it, in 40
-     * columns. */
-    printf("\n*** Make ROTT truly playable ***\n"
-           "Download the ROTT Accelerator from\n"
-           "neilrackett.com/atarist\n\n");
+    /* In 40 columns. */
+    if (sidecart_present())
+      suggest_accelerator();
+    else
+      printf("\n*** Play ROTT at up to 30fps! ***\n"
+             "Download the ROTT Accelerator from\n"
+             "neilrackett.com/atarist\n\n");
     return;
   }
 

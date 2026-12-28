@@ -301,6 +301,15 @@ int sidecart_md_present(void) {
   return *MD_ROM4(MD_READY_OFFSET) == MD_READY_MAGIC;
 }
 
+int sidecart_present(void) {
+  volatile const unsigned long *header =
+      (volatile const unsigned long *)MD_ROM4(0);
+  const unsigned long name = header[6]; /* CA_NAME, at $FA0018 */
+  return header[0] == 0xABCDEF42UL &&   /* a cartridge with a program */
+         (name == 0x5445524DUL ||       /* 'TERM' */
+          name >> 16 == 0x4D44);        /* 'MD' */
+}
+
 int sidecart_md_command(int cmd, long d3, long d4) {
   int attempt;
   int rc = -1;

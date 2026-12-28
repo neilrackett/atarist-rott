@@ -35,6 +35,12 @@ long sidecart_md_timeout(long passes_at_8mhz);
  * Cheap: one byte read, no command. */
 int sidecart_md_present(void);
 
+/* True if there's a SidecarTridge Multi-device, whatever it is running, by
+ * the program name in its cartridge header: "TERM" (Booster and the apps
+ * from its template) or "MD..." (MD/Net, MD/DOOM...). It sends nothing. An
+ * app showing another cartridge's ROM is not found. */
+int sidecart_present(void);
+
 /* Sync command: d3, d4 (both sent). Returns 0 or -1 after the retries. */
 int sidecart_md_command(int cmd, long d3, long d4);
 
