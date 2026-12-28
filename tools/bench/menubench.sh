@@ -6,8 +6,9 @@
 # prints what each key took (menubench.py), from MENU.TXT and the screens,
 # Mnn.RAW, in OUT/NAME.<part>.d/drive. PARTS (default "1 2 3 4", side by side): 1
 # the titles, 2 the menus, 3 play, saving, loading and the map, 4 pausing,
-# help, ending a game, the titles left alone and quitting. MACHINE: st8 (an
-# STE at 8MHz), mste, tt (4MB), ttr (2MB of ST RAM and 4MB of TT RAM) or falcon.
+# help, ending a game, the titles left alone and quitting. MACHINE: st (TOS
+# 1.04), st8 (an STE at 8MHz), mste, tt (4MB), ttr (2MB of ST RAM and 4MB of
+# TT RAM) or falcon.
 #
 #   make st ATARI_MENU_BENCH=1 BUILDDIR=build/mb OBJDIR=obj/mb
 #   tools/bench/menubench.sh new st8 build/mb
@@ -23,6 +24,7 @@ tt) m=tt; tos="$TOSDIR/TOS 3.06 - UK.rom"; args="--cpuclock 32 --memsize 4"; vbl
 ttr) m=tt; tos="$TOSDIR/TOS 3.06 - UK.rom"; args="--cpuclock 32 --memsize 2 --ttram 4 --addr24 off"; vbls=${VBLS:-40000} ;;
 falcon) m=falcon; tos="$TOSDIR/TOS 4.04 - UK.img"; args="--cpuclock 16 --monitor vga --memsize 4"; vbls=${VBLS:-40000} ;;
 mste) m=megaste; tos="$TOSDIR/TOS 2.06 - UK - Original.IMG"; args="--cpuclock 16 --memsize 4"; vbls=${VBLS:-40000} ;;
+st) m=st; tos="$TOSDIR/TOS 1.04 - UK.img"; args="--cpuclock 8 --memsize 4"; vbls=${VBLS:-60000} ;;
 st8) m=ste; tos="$TOSDIR/TOS 1.62 - UK.img"; args="--cpuclock 8 --memsize 4"; vbls=${VBLS:-60000} ;;
 *) echo "machine?"; exit 1 ;;
 esac

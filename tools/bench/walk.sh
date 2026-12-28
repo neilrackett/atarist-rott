@@ -16,7 +16,8 @@
 # RENDER.TXT in OUT/NAME.d/drive, for cmp and rawdiff.py, on levels that
 # check.sh does not play.
 #
-# CONFIG=FILE is the config.rot to run with. MACHINE: as bench.sh's.
+# CONFIG=FILE is the config.rot to run with. MACHINE: as bench.sh's, or st (an
+# ST at 8MHz, TOS 1.04).
 set -e
 name=$1; mach=$2; build=$3; level=${4:-1}; first=${5:-26}; last=${6:-58}
 R=$(cd "$(dirname "$0")/../.." && pwd)
@@ -28,6 +29,7 @@ tt) m=tt; tos="$TOSDIR/TOS 3.06 - UK.rom"; args="--cpuclock 32 --data-cache on" 
 ttr) m=tt; tos="$TOSDIR/TOS 3.06 - UK.rom"; args="--cpuclock 32 --data-cache on --memsize 2 --ttram 4 --addr24 off" ;;
 falcon) m=falcon; tos="$TOSDIR/TOS 4.04 - UK.img"; args="--cpuclock 16 --monitor vga" ;;
 mste) m=megaste; tos="$TOSDIR/TOS 2.06 - UK - Original.IMG"; args="--cpuclock 16" ;;
+st) m=st; tos="$TOSDIR/TOS 1.04 - UK.img"; args="--cpuclock 8" ;;
 st8) m=ste; tos="$TOSDIR/TOS 1.62 - UK.img"; args="--cpuclock 8" ;;
 *) echo "machine?"; exit 1 ;;
 esac
