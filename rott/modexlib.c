@@ -909,10 +909,12 @@ void doEvents(void)
             signed char dx = (signed char)atari_read_byte();
             signed char dy = (signed char)atari_read_byte();
             word buttons = 0;
-            if (data & 0x02)
-               buttons |= 1; /* left */
+            // The right button fires, not the left: with the mouse on, the
+            // IKBD sends joystick 1's fire button as the right one.
             if (data & 0x01)
-               buttons |= 4; /* right */
+               buttons |= 1; /* right, or fire: ROTT's first button */
+            if (data & 0x02)
+               buttons |= 4; /* left: ROTT's third */
             if (buttons & ~mb)
             {
                atari_mouse_tapped |= buttons & ~mb;

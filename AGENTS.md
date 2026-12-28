@@ -234,8 +234,10 @@ Input + Timing Notes (Critical)
   modexlib.c) and counts for 3 tics (`PollTaps`, rt_playr.c). A key that
   `PollKeyboard` reads itself needs to be in its `tapkeys`. Menus take presses
   from the queue, and Esc and the F keys were always latched (`LastScan`).
-- The IKBD's mouse packet has the left button in bit 1 and the right in bit 0
-  (they were swapped until 2026-12-28: left walked forward, right fired).
+- The right mouse button fires (and selects in the menus) and the left walks
+  forward, on purpose: with the mouse on, the IKBD sends joystick 1's fire
+  button as the right mouse button (bit 0 of the packet), so this is what
+  makes fire work on a joystick. Don't swap them.
 - The keyboard interrupt must read every byte, with room for it or not: left
   in the ACIA, one keeps its line held and no other interrupt comes, which
   was the keyboard gone for good. The buffer is 2KB; if it does fill,
