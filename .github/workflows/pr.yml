@@ -4,11 +4,13 @@
 name: PR
 
 # Does it build? That is the whole job. This runs the same builds as
-# release.yml, the two games and the ROTT Accelerator firmware, so a pull
-# request that would break the release fails here instead, and it tags
-# nothing, publishes nothing and keeps no artifacts. There is no host test
-# suite in this port: verification is a build plus a run under Hatari or
-# EmuMD, and a runner cannot do the second half.
+# release.yml, ROTT.TOS and the ROTT Accelerator firmware, so a pull
+# request that would break the release fails here instead, and the SDL
+# build (ROTT_SDL.TOS), which shares the source but is not released, so
+# that a change cannot break it unseen. It tags nothing, publishes nothing
+# and keeps no artifacts. There is no host test suite in this port:
+# verification is a build plus a run under Hatari or EmuMD, and a runner
+# cannot do the second half.
 
 on:
   pull_request:

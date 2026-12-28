@@ -13,7 +13,7 @@ This repository contains 2 versions of ROTT:
 | `ROTT.TOS`     | Aggressively optimised native port for the whole ST family, with support for optional ROTT Accelerator for SidecarTridge Multi-device | ST, STE, Mega STE, TT, Falcon |
 | `ROTT_SDL.TOS` | SDL based port for 68030 machines, aiming to be as close to original ROTT as possible                                 | TT, Falcon                    |
 
-If you're not sure which to use, use `ROTT.TOS`. If you have `ROTT_ST.TOS` or `ROTT_030.TOS` from an earlier release, delete them: `ROTT_ST.TOS` is now `ROTT.TOS`, and `ROTT_SDL.TOS` replaces `ROTT_030.TOS` (it no longer needs an FPU, and no longer runs on an ST, where it was too slow to play).
+`ROTT.TOS` is the one on the releases page, and the one to use. `ROTT_SDL.TOS` is no longer released, but you can still [build it yourself](#build). If you have `ROTT_ST.TOS`, `ROTT_030.TOS` or `ROTT_SDL.TOS` from an earlier release, you can delete them: `ROTT_ST.TOS` is now `ROTT.TOS`, and the other two are old copies of the SDL version.
 
 `ROTT.TOS` can also hand its 3D view over to a [SidecarTridge Multi-device](https://sidecartridge.com), if you have one: see [ROTT Accelerator](#rott-accelerator-sidecartridge-multi-device) below.
 
@@ -70,7 +70,7 @@ Sound effects use the STE's DMA sound, so they need an STE or Mega STE (an ST ju
 
 <img width="320" height="200" alt="image" src="https://github.com/user-attachments/assets/1558c670-be05-427a-b1ce-1ee767a4870e" /> <img width="320" height="200" alt="image" src="https://github.com/user-attachments/assets/17067577-e151-4d6d-a9c6-69a1ef9d9837" />
 
-`ROTT_SDL.TOS` uses the Simple DirectMedia Layer (SDL) framework, through [STDL](https://github.com/neilrackett/atarist-stdl)'s SDL 1.2 add-on, to bring ROTT to the Atari TT & Falcon with a minimal number of tweaks and performance optimisations to retain as much of the game's original look and feel as possible, including intro videos and menu animations. TT screenshots shown.
+`ROTT_SDL.TOS` uses the Simple DirectMedia Layer (SDL) framework, through [STDL](https://github.com/neilrackett/atarist-stdl)'s SDL 1.2 add-on, to bring ROTT to the Atari TT & Falcon with a minimal number of tweaks and performance optimisations to retain as much of the game's original look and feel as possible, including intro videos and menu animations. It isn't on the releases page: `make sdl` [builds it](#build). TT screenshots shown.
 
 | Model  | Colours | Music | SFX | Typical FPS |
 | ------ | ------- | ----- | --- | ----------- |
@@ -120,9 +120,9 @@ With a driver that can drive the pad's motors, such as [COMpad](https://github.c
 ## Installation
 
 - Download [`HUNTBGIN.zip`](https://github.com/neilrackett/atarist-rott/releases/download/latest/HUNTBGIN.zip), the ROTT 1.3 shareware release (plus a `SOUND.ROT` with music and sound effects on), from the [releases page](https://github.com/neilrackett/atarist-rott/releases) and unzip it into a folder on your Atari's hard disk (or install the [shareware from archive.org](https://archive.org/details/rott_shareware) for DOS using DOSBox and copy the installation folder across)
-- Copy `ROTT.TOS` and, on a TT or a Falcon, `ROTT_SDL.TOS` if you want it, to the same folder
+- Copy `ROTT.TOS`, also from the [releases page](https://github.com/neilrackett/atarist-rott/releases), to the same folder
 - Optionally, install the ROTT Accelerator on your SidecarTridge Multi-device (see the [ROTT Accelerator readme](sidecart/README.md)); `ROTT.TOS` copies the WAD to its SD card for you
-- Run `ROTT.TOS` or `ROTT_SDL.TOS`
+- Run `ROTT.TOS`
 - Enjoy!
 
 ## Build
@@ -132,7 +132,7 @@ The quickest way to build ROTT for yourself is to install [atarist-toolkit-docke
 ```bash
 make             # both games
 make st          # ROTT.TOS
-make sdl         # ROTT_SDL.TOS
+make sdl         # ROTT_SDL.TOS (not on the releases page)
 make sidecart    # the ROTT Accelerator firmware
 make shareware   # HUNTBGIN.zip: the ROTT 1.3 shareware release, from tmp/ROTT_DOS
 ```

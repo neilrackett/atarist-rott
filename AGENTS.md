@@ -17,7 +17,8 @@ Build + Artifacts
   code for a TT or a Falcon; until the rename a 68000 build, with a
   68030 + 68882 `ROTT_030.TOS` beside it). From the host they go through
   stcmd (`JOBS=4` by default); inside stcmd they build directly. The
-  release workflow takes any `.TOS` file no longer built off the release.
+  release has `ROTT.TOS` alone (since 2026-12-28): its workflow runs
+  `make st`, and takes any `.TOS` file it no longer builds off the release.
 - Both games need the STDL submodule and its own Xpad:
   `git submodule update --init --recursive lib/stdl` (see "SDL build").
 - `make sidecart` builds the firmware, on the host only (Pico toolchain)
@@ -55,9 +56,10 @@ Build + Artifacts
   crt0 plus a clear of the BSS, as a second run from the desktop on a real
   Mega STE (TOS 2.06) kept the first run's statics.
 - CI (`.github/workflows`): pull requests to `main` build the two games
-  and the firmware; anything landing on `main` is also tagged with the next
+  (the SDL one only to see that it still builds) and the firmware;
+  anything landing on `main` is also tagged with the next
   `v1.4.0-atarist.N` (REminiscence style: ROTT 1.4, then a count; a tag put
-  on the commit by hand wins), replaces the `.TOS` files on the `latest`
+  on the commit by hand wins), replaces `ROTT.TOS` on the `latest`
   release and then moves the `latest` tag. The firmware (`<uuid>.uf2` and
   `<uuid>.json`, needs the `APP_UUID_KEY` secret) is only rebuilt and
   replaced when something it's built from has changed since the commit

@@ -3,15 +3,16 @@
 
 name: Release
 
-# Rolling release: build the two games and, when anything it is built
-# from has changed, the ROTT Accelerator firmware; tag the commit with the
+# Rolling release: build ROTT.TOS and, when anything it is built from
+# has changed, the ROTT Accelerator firmware; tag the commit with the
 # next v<version>-atarist.N, replace those files on the "latest" release
 # and move the lightweight "latest" tag onto the commit. The release's
 # title and body are left exactly as they are -- `gh release upload`
 # touches assets only -- and the asset names stay the same from one
 # release to the next, so a download link handed to someone keeps working.
-# A game no longer built (ROTT_ST.TOS became ROTT.TOS; ROTT_030.TOS became
-# ROTT_SDL.TOS) is taken off the release, so no stale copy is left there.
+# The SDL build (ROTT_SDL.TOS) is not released: pr.yml still builds it, and
+# `make sdl` does by hand. A game this no longer builds is taken off the
+# release, so no stale copy is left there.
 
 on:
   # Anything landing on main is a release: a merge, or a direct push.
@@ -152,15 +153,17 @@ jobs:
       - name: Install the Atari ST toolkit
         run: curl -sL https://github.com/sidecartridge/atarist-toolkit-docker/releases/latest/download/install_atarist_toolkit_docker.sh | bash
 
-      - name: Build the games
-        # The version the games print at startup: the tag this release is
-        # about to get (git describe would find the one before).
-        run: stcmd make -j4 games ROTT_VERSION="$VERSION"
+      - name: Build the game
+        # ROTT.TOS alone (`games` would add ROTT_SDL.TOS, and every .TOS
+        # file in dist/ is uploaded below). The version it prints at
+        # startup is the tag this release is about to get (git describe
+        # would find the one before).
+        run: stcmd make -j4 st ROTT_VERSION="$VERSION"
 
       - name: Build the ROTT Accelerator firmware
         # make build releases sidecart/version.txt as it is, without the
         # bump, and puts <uuid>.uf2 (unversioned: the name desc/app.json's
-        # binary URL uses) and <uuid>.json in dist/ beside the games. The
+        # binary URL uses) and <uuid>.json in dist/ beside the game. The
         # app UUID comes from the APP_UUID_KEY secret; uuid.txt is
         # deliberately not committed.
         if: env.BUILD_FIRMWARE == '1'
@@ -182,7 +185,7 @@ jobs:
           echo "Tagged $VERSION."
 
       - name: Replace the files on the latest release
-        # The two games and, if it was built, the firmware image and its
+        # The game and, if it was built, the firmware image and its
         # Booster app descriptor: dist/ also holds config files and, on a
         # developer's machine, the game data, none of which belongs on the
         # release. A firmware left alone keeps the files already there.
