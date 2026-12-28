@@ -271,6 +271,9 @@ void     ControlPlayerObj (objtype * ob);
 void InitializeGameCommands( void );
 void ShutdownGameCommands( void );
 void UpdateClientControls ( void );
+#if defined(ATARI_NATIVE)
+void ATARI_TakeBackCommands ( void );
+#endif
 void StartupClientControls ( void );
 void ShutdownClientControls ( void );
 void ProcessServer ( void );

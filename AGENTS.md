@@ -219,6 +219,35 @@ Input + Timing Notes (Critical)
 - Avoid reintroducing aggressive catch-up limits under load.
   - Keep `ATARI_MAX_CATCHUP_STEPS=0` unless specifically profiling alternatives.
 - If gameplay appears frozen but rendering updates, suspect timing/input path first.
+- The game clock stops for what a frame can't play. A frame plays 10 tics
+  (`MAXTICS`) at most, but the controls are recorded for every tic of the
+  clock, so on any frame over 286ms (an ST, STE or Mega STE without the
+  Accelerator) the game used to fall further behind its controls each frame:
+  57s after 150s of play on an 8MHz STE, reading commands up to 256 tics old
+  once the ring had wrapped. Now `UpdateGameObjects` takes the excess off the
+  clock (`I_SkipTime`) and has those tics recorded again from the controls as
+  they are (`ATARI_TakeBackCommands`, rt_net.c; pausing, quitting and the like
+  are kept). Time anything real with `I_GetTimeMS()`, as the FPS overlay does,
+  not with `GetTicCount()`.
+- Taps: polls are up to a second apart on an ST, so a press that is over
+  before the next one is latched (`atari_key_tapped`, `atari_mouse_tapped`,
+  modexlib.c) and counts for 3 tics (`PollTaps`, rt_playr.c). A key that
+  `PollKeyboard` reads itself needs to be in its `tapkeys`. Menus take presses
+  from the queue, and Esc and the F keys were always latched (`LastScan`).
+- The IKBD's mouse packet has the left button in bit 1 and the right in bit 0
+  (they were swapped until 2026-12-28: left walked forward, right fired).
+- The keyboard interrupt must read every byte, with room for it or not: left
+  in the ACIA, one keeps its line held and no other interrupt comes, which
+  was the keyboard gone for good. The buffer is 2KB; if it does fill,
+  `doEvents` empties it and lets every key up (`atari_input_lost`).
+- Before and after (2026-12-28, Hatari, no Accelerator), with 80ms taps on
+  fire, use, the map, view size, detail, volume and a pad's buttons: an 8MHz
+  STE acted on 3 of 43 before the next press came (some of the rest came
+  seconds late), and now on all 38, and 4 mouse clicks. Holding a turn key
+  acts in 0-1.1s there (0.5 on average) and 0-0.5s on a Mega STE, where it
+  was seconds or never. A TT's 0.1-0.2s and the Accelerator's 0.1s, the frame
+  time and `LOGIC.TXT`/`RENDER.TXT` are as they were. No real machine has
+  run it.
 - Sound effects: `rott/atari_sfx.c`, the `FX_` calls on DMA sound (STE, Mega
   STE), in place of the DOS library's `fx_man.c`/`multivoc.c`. A VBL routine
   mixes a 1KB ring at 12517Hz (the mixer is ported from STDL's voice mixer);
@@ -250,7 +279,8 @@ Input + Timing Notes (Critical)
   player, moving walls, dying. A VBL routine (atari_vbl.c) counts the
   motors down and writes the request area only on a change (COMpad
   sends each over a 200 bytes/s link), so a stalled loop can't leave
-  one running, and the terminate vector stops them on any exit.
+  one running, and the terminate vector stops them on any exit. The same
+  routine notes the buttons that go down (`watch`), for `ATARI_XpadTaps`.
 
 Performance Notes
 
@@ -591,7 +621,7 @@ Menus and the other screens round play (native build)
   loading and the map, 4 pausing, help, ending a game, the titles left alone
   and quitting; `menubench.py RUN [RUN2]` prints the times, or two runs
   side by side with the screens that differ. `MDFW=x.mdfw` gives it the
-  Accelerator.
+  Accelerator; MACHINE `st` is a plain ST (`walk.sh` has it too).
 - Before and after (Hatari, STE at 8MHz, no Accelerator, ms from the key to
   the last of the screen): a cursor step 1,100 -> 100; a menu opened or
   left 2,400-3,400 -> 340-470; the title to the menu 2,350 -> 460; the quit

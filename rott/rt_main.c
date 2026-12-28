@@ -2207,6 +2207,7 @@ void UpdateGameObjects ( void )
    extern volatile unsigned long atari_hz200_count;
    int catchup_steps = 0;
    unsigned long logic_t0;
+   int behind;
 #endif
 
    wami(2);
@@ -2219,6 +2220,19 @@ void UpdateGameObjects ( void )
 
 	atime=GetFastTics();
 
+#if defined(ATARI_NATIVE)
+   // A frame plays MAXTICS tics at most (CalcTics). What a longer one leaves
+   // over comes off the clock, which the controls are recorded by: otherwise
+   // the game fell further behind them every frame, on an ST by seconds. And
+   // this frame's tics are recorded again, from the controls as they are now.
+   behind = GetTicCount() - oldtime - MAXTICS;
+   if (behind > 0)
+      {
+      I_SkipTime (behind);
+      ATARI_TakeBackCommands ();
+      }
+   if (behind <= 0 || demoplayback)
+#endif
    UpdateClientControls ();
 
    if (demoplayback == false)
@@ -2241,7 +2255,11 @@ void UpdateGameObjects ( void )
 	      }
 #if ATARI_CATCHUP_POLL_INTERVAL > 0
       if (demoplayback == false && catchup_steps > 0 && ((catchup_steps % ATARI_CATCHUP_POLL_INTERVAL) == 0))
+         {
+         if (behind > 0)
+            ATARI_TakeBackCommands ();
          PollControls();
+         }
 #endif
 #endif
       UpdateClientControls ();
@@ -2945,6 +2963,13 @@ void PollKeyboard
 
    {
    static char autopressed = false;
+#if defined(ATARI_NATIVE)
+   // The keys read here that a tap is enough for: up again already or not.
+   static const unsigned char tapkeys[8] = { sc_Minus, sc_Plus, sc_F5, sc_F6,
+      sc_F7, sc_F12, sc_OpenBracket, sc_CloseBracket };
+   unsigned char wasup[8];
+   int tapkey;
+#endif
 
    wami(5);
 
@@ -2956,6 +2981,17 @@ void PollKeyboard
    else
       {
       IN_UpdateKeyboard();
+      }
+   memset (wasup, 0, sizeof(wasup));
+   if (atari_any_tapped & ATARI_TAP_KEY)
+      {
+      atari_any_tapped &= ~ATARI_TAP_KEY;
+      for (tapkey = 0; tapkey < 8; tapkey++)
+         if ((atari_key_tapped[tapkeys[tapkey]] & ATARI_TAP_KEY) &&
+             !Keyboard[tapkeys[tapkey]])
+            Keyboard[tapkeys[tapkey]] = wasup[tapkey] = 1;
+      for (tapkey = 0; tapkey < MAXKEYBOARDSCAN; tapkey++)
+         atari_key_tapped[tapkey] &= ~ATARI_TAP_KEY;
       }
 #endif
 
@@ -3025,8 +3061,14 @@ void PollKeyboard
          MSG.length    = 1;
          DeletePriorityMessage( MSG_MACRO );
          }
+#if defined(ATARI_NATIVE)
+      if ( buttonpoll[ bt_map ] || atari_map_tapped )
+         {
+         atari_map_tapped = false;
+#else
       if ( buttonpoll[ bt_map ] )
          {
+#endif
          if ( !BATTLEMODE )
             {
             // Automap
@@ -3301,6 +3343,11 @@ void PollKeyboard
          if (Keystate[0x45] == 3)
             Keystate[0x45] = 0;
       }
+#endif
+#if defined(ATARI_NATIVE)
+   for (tapkey = 0; tapkey < 8; tapkey++)
+      if (wasup[tapkey])
+         Keyboard[tapkeys[tapkey]] = 0;
 #endif
    waminot();
    }

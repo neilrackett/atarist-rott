@@ -1305,6 +1305,7 @@ void QueueLetterInput (void)
             if ( MSG.messageon )
                {
                Keystate[scancode]=0;
+               ATARI_KEYUSED(scancode);
                KeyboardQueue[head] = 0;
                if ( MSG.inmenu )
                   {
@@ -1435,6 +1436,7 @@ void QueueLetterInput (void)
                         ModemMessageDeleteChar (MSG.textnum);
                         }
                      Keystate[scancode]=0;
+                     ATARI_KEYUSED(scancode);
                      break;
 
                   case sc_Enter:
@@ -1445,6 +1447,7 @@ void QueueLetterInput (void)
                      Keyboard[sc_Escape] = 0;
                      LastScan            = 0;
                      Keystate[scancode]=0;
+                     ATARI_KEYUSED(scancode);
                      break;
 
                   case sc_Escape:

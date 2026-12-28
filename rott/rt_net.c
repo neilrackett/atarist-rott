@@ -555,6 +555,9 @@ void StartupClientControls ( void )
    buttonbits = 0;
    lastpolltime=-1;
    IN_ClearKeyboardQueue ();
+#if defined(ATARI_NATIVE)
+   ATARI_ClearTaps ();
+#endif
 
    if (modemgame==true)
       {
@@ -667,6 +670,53 @@ void StartupClientControls ( void )
 }
 
 
+
+#if defined(ATARI_NATIVE)
+//****************************************************************************
+//
+// ATARI_TakeBackCommands ()
+//
+// Forgets the controls recorded for tics the game has not come to, so those
+// tics are recorded again from the controls as they are now. Recording goes
+// by the clock, and a frame longer than the tics it can play (MAXTICS) has
+// recorded more than that. Pausing, quitting and the like move up to the
+// next tic: they are asked for once.
+//
+//****************************************************************************
+
+void ATARI_TakeBackCommands ( void )
+{
+   int from, to;
+
+   if (demoplayback || demorecord || standalone || networkgame || modemgame ||
+       (controlupdatestarted==0))
+      return;
+
+   to=nextupdatetime;
+   from=controlupdatetime-MAXCMDS; // older ones have been written over
+   if (from<to)
+      from=to;
+   for (;from<controlupdatetime;from+=controldivisor)
+      {
+      MoveType * cmd=(MoveType *)PlayerCommand(consoleplayer,CommandAddress(from));
+
+      ServerCommandStatus(from)=cs_notarrived;
+      if ((cmd->type==COM_DELTA) || (cmd->type==COM_DELTANULL) ||
+          (cmd->type==COM_SOUNDANDDELTA))
+         continue;
+      if (from!=to)
+         {
+         cmd->time=to;
+         memcpy(PlayerCommand(consoleplayer,CommandAddress(to)),cmd,GetPacketSize(cmd));
+         }
+      ServerCommandStatus(to)=cs_ready;
+      to+=controldivisor;
+      }
+   controlupdatetime=to;
+   oldbuttonbits=-1; // the next one in full: "no change" would be from one taken back
+   ATARI_TapsTakenBack();
+}
+#endif
 
 //****************************************************************************
 //

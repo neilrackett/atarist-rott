@@ -1876,6 +1876,93 @@ void Cmd_Use (objtype*ob)
 */
 
 
+#if defined(ATARI_NATIVE)
+//******************************************************************************
+//
+// Taps: a press that is over before the controls are next polled. The polls
+// see only what is held, and on an ST they are most of a second apart, so
+// each press counts for TAPTICS tics at least (about as long as a tap is),
+// from the next one recorded.
+//
+//******************************************************************************
+
+#define TAPTICS 3
+
+boolean atari_map_tapped;
+static boolean tapped[NUMBUTTONS];
+static int tappedtime[NUMBUTTONS]; // the first tic recorded with it
+static boolean anytapped;
+
+void ATARI_TapButton (int button)
+{
+   if ((button<0) || (button>=NUMBUTTONS) || (button==bt_nobutton))
+      return;
+   if (button==bt_map)
+      atari_map_tapped=true;
+   tapped[button]=true;
+   tappedtime[button]=controlupdatetime;
+   anytapped=true;
+}
+
+void ATARI_TapsTakenBack (void)
+{
+   int i;
+
+   if (anytapped)
+      for (i=0;i<NUMBUTTONS;i++)
+         if (tappedtime[i]>controlupdatetime)
+            tappedtime[i]=controlupdatetime;
+}
+
+void ATARI_ClearTaps (void)
+{
+   memset(tapped,0,sizeof(tapped));
+   anytapped=false;
+   atari_map_tapped=false;
+   memset(atari_key_tapped,0,sizeof(atari_key_tapped));
+   atari_mouse_tapped=0;
+   atari_any_tapped=0;
+   ATARI_XpadTaps(0);
+}
+
+static void PollTaps (void)
+{
+   int i;
+
+   ATARI_XpadTaps(1);
+   if (atari_any_tapped & ATARI_TAP_BUTTON)
+      {
+      atari_any_tapped&=~ATARI_TAP_BUTTON;
+      for (i=0;i<NUMBUTTONS;i++)
+         if (atari_key_tapped[buttonscan[i] & (MAXKEYBOARDSCAN-1)] & ATARI_TAP_BUTTON)
+            ATARI_TapButton(i);
+      for (i=0;i<MAXKEYBOARDSCAN;i++)
+         atari_key_tapped[i]&=~ATARI_TAP_BUTTON;
+      if (mouseenabled && !cybermanenabled)
+         for (i=0;i<3;i++)
+            if (atari_mouse_tapped & (1<<i))
+               ATARI_TapButton(buttonmouse[i]);
+      atari_mouse_tapped=0;
+      }
+   if (!anytapped)
+      return;
+   anytapped=false;
+   for (i=0;i<NUMBUTTONS;i++)
+      {
+      if (!tapped[i])
+         continue;
+      if (oldpolltime>=tappedtime[i]+TAPTICS) // played
+         {
+         tapped[i]=false;
+         continue;
+         }
+      anytapped=true; // until then it may be taken back, and recorded again
+      if (controlupdatetime<tappedtime[i]+TAPTICS)
+         buttonpoll[i]=true;
+      }
+}
+#endif
+
 //******************************************************************************
 //
 // PollKeyboardButtons
@@ -1896,6 +1983,9 @@ void PollKeyboardButtons (void)
          buttonpoll[i] = true;
       }
    }
+#if defined(ATARI_NATIVE)
+   PollTaps ();
+#endif
 }
 
 //******************************************************************************

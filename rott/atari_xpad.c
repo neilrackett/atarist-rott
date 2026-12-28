@@ -55,6 +55,7 @@ static int looked;
 static XPAD_PAD pad;          /* this frame's, or all zero */
 static uint32_t keys_down;    /* buttons now held down as keys */
 static uint32_t play_buttons; /* buttons seen at the last poll in play */
+static uint32_t play_pressed; /* those that went down since the one before */
 
 static void sample(void) {
   XPAD_PAD p;
@@ -100,6 +101,25 @@ static volatile unsigned char rumble_want[2];  /* low, high motor        */
 static volatile unsigned short rumble_left[2]; /* VBLs each still runs   */
 static volatile unsigned char rumble_ok;       /* in play, not paused    */
 
+/* Buttons that have gone down since play last looked, held still or not: a
+ * tap can be over between two of its polls, so the VBL looks too. Two sets,
+ * the VBL's and the one being read. */
+static volatile uint32_t taps[2];
+static volatile unsigned char taps_side;
+static uint32_t taps_last; /* the VBL's: held when it last looked */
+static int watching; /* the VBL is */
+static int menu_done; /* Start, seen held, has pressed its key */
+
+static void watch(void) {
+  XPAD_PAD p;
+  uint32_t now;
+
+  if (!xpad_read(pads, 0, &p)) return; /* the provider is at it: next time */
+  now = p.type != XPAD_TYPE_NONE ? p.buttons : 0;
+  taps[taps_side] |= now & ~taps_last;
+  taps_last = now;
+}
+
 /* Supervisor. */
 static void rumble_write(unsigned char low, unsigned char high) {
   req->rumble[0][0] = low;
@@ -108,10 +128,12 @@ static void rumble_write(unsigned char low, unsigned char high) {
 }
 
 /* The VBL. */
-static void rumble_vbl(void) {
+static void pad_vbl(void) {
   unsigned char now[2];
   int m;
 
+  watch();
+  if (!req) return;
   for (m = 0; m < 2; m++) {
     now[m] = 0;
     if (rumble_left[m]) {
@@ -123,8 +145,8 @@ static void rumble_vbl(void) {
 }
 
 /* However the program ends (and ATARI_VBL_Remove). */
-static void rumble_release(void) {
-  if (req->rumble[0][0] || req->rumble[0][1]) rumble_write(0, 0);
+static void pad_release(void) {
+  if (req && (req->rumble[0][0] || req->rumble[0][1])) rumble_write(0, 0);
 }
 
 void ATARI_XpadRumble(int low, int high, int vbls) {
@@ -132,9 +154,9 @@ void ATARI_XpadRumble(int low, int high, int vbls) {
   int m;
 
   if (!pads || !rumble_ok || vbls <= 0) return;
-  if (!req && !(req = xpad_req(pads))) return;
   if (!(pads->caps & XPAD_CAP_RUMBLE)) return;
-  if (ATARI_VBL_Add(rumble_vbl, rumble_release)) return; /* 0 once it is */
+  if (!req && !(req = xpad_req(pads))) return;
+  if (ATARI_VBL_Add(pad_vbl, pad_release)) return; /* 0 once it is */
   /* A stronger one takes over, the longer one sets how long. */
   for (m = 0; m < 2; m++) {
     if (level[m] <= 0) continue;
@@ -165,6 +187,7 @@ void ATARI_XpadPump(void) {
       want |= pad.buttons & key_map[i].button;
   } else {
     want = pad.buttons & XPAD_START; /* the menu, from play */
+    if (want) menu_done = 1;
   }
   /* What went down as a key comes up as one, whatever happened between. */
   for (i = 0; i < sizeof(key_map) / sizeof(key_map[0]); i++) {
@@ -201,6 +224,7 @@ static void change_weapon(int step) {
     const int s = (slot + step * k + 8) & 3;
     if (have[s]) {
       buttonpoll[select[s]] = true;
+      ATARI_TapButton(select[s]); /* one poll may be too short */
       return;
     }
   }
@@ -212,15 +236,55 @@ static int axis(int8_t v) {
   return (v > XPAD_DEADZONE || v < -XPAD_DEADZONE) ? v : 0;
 }
 
+void ATARI_XpadTaps(int use) {
+  static const struct {
+    uint32_t button;
+    int does;
+  } map[] = {
+      {XPAD_SOUTH, bt_attack},   {XPAD_EAST, bt_use},        {XPAD_WEST, bt_strafe},
+      {XPAD_NORTH, bt_run},      {XPAD_LT, bt_strafeleft},   {XPAD_RT, bt_straferight},
+      {XPAD_SELECT, bt_map},     {XPAD_L3, bt_turnaround},
+  };
+  const int side = taps_side;
+  uint32_t t;
+  unsigned i;
+
+  play_pressed = 0;
+  sample();
+  if (!pads) return;
+  if (!watching) {
+    taps_last = pad.buttons;
+    watching = !ATARI_VBL_Add(pad_vbl, pad_release);
+    return;
+  }
+  taps_side = !side;
+  t = taps[side];
+  taps[side] = 0;
+  if (!use || !t) {
+    if (!use) menu_done = 0;
+    return;
+  }
+  play_pressed = t;
+  for (i = 0; i < sizeof(map) / sizeof(map[0]); i++)
+    if (t & map[i].button) ATARI_TapButton(map[i].does);
+  if (t & XPAD_START) {
+    if (!menu_done && !(pad.buttons & XPAD_START)) {
+      ATARI_InjectKey(sc_Escape, 1);
+      ATARI_InjectKey(sc_Escape, 0);
+    }
+    menu_done = 0;
+  }
+}
+
 void ATARI_XpadButtons(void) {
   uint32_t b, pressed;
 
   sample();
   if (!pads) return;
   b = pad.buttons;
-  pressed = b & ~play_buttons;
+  pressed = watching ? play_pressed : b & ~play_buttons;
   play_buttons = b;
-  if (!b && !(pad.flags & XPAD_PAD_ANALOG)) return;
+  if (!b && !pressed && !(pad.flags & XPAD_PAD_ANALOG)) return;
 
   if (b & XPAD_SOUTH) buttonpoll[bt_attack] = true;
   if (b & XPAD_EAST) buttonpoll[bt_use] = true;

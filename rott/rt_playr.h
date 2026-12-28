@@ -215,6 +215,13 @@ extern int buttonscan[NUMBUTTONS];
 extern int buttonmouse[6];
 extern int buttonjoy[8];
 extern boolean  buttonpoll[NUMBUTTONS];
+#if defined(ATARI_NATIVE)
+/* Presses shorter than a frame (rt_playr.c). */
+extern boolean atari_map_tapped; /* the map's button, for PollKeyboard */
+void ATARI_TapButton (int button); /* pressed since the last poll, held or not */
+void ATARI_TapsTakenBack (void);   /* controlupdatetime has gone back */
+void ATARI_ClearTaps (void);
+#endif
 extern boolean godmode;
 extern boolean missilecam;
 extern objtype       * missobj;

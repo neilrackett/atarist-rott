@@ -62,6 +62,8 @@ void I_HookTimer(int on);
 // level). I_GetTimeMS goes on.
 void I_PauseTime(void);
 void I_ResumeTime(void);
+// The game clock back by this many tics, or a hair less.
+void I_SkipTime(int tics);
 #endif
 
 #endif

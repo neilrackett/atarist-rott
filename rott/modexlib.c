@@ -328,7 +328,8 @@ static void atari_draw_fps_overlay(void)
    static int fps_frames = 0;
    static int fps_value = 0;
    char buf[16];
-   int now = GetTicCount();
+   // the real time: the game clock leaves out what a long frame can't play
+   int now = I_GetTimeMS();
    int elapsed;
    int text_w;
    int x;
@@ -339,12 +340,9 @@ static void atari_draw_fps_overlay(void)
 
    fps_frames++;
    elapsed = now - fps_last_tic;
-   if (elapsed >= VBLCOUNTER)
+   if (elapsed >= 1000)
    {
-      if (elapsed > 0)
-         fps_value = (fps_frames * VBLCOUNTER + (elapsed >> 1)) / elapsed;
-      else
-         fps_value = 0;
+      fps_value = (fps_frames * 1000 + (elapsed >> 1)) / elapsed;
       fps_frames = 0;
       fps_last_tic = now;
    }
@@ -709,7 +707,8 @@ static volatile unsigned char *atari_pAciaCtrl = (void *)0xfffc00;
 static volatile unsigned char *atari_pAciaData = (void *)0xfffc02;
 static volatile unsigned char *atari_pMfpIsrb = (void *)0xfffa11;
 
-static unsigned char atari_input_buffer[256];
+static unsigned char atari_input_buffer[2048]; // over 2s of a mouse kept moving: no frame is longer
+static volatile unsigned char atari_input_lost; // more came: nothing is kept until it is empty
 static unsigned char *atari_next_read = atari_input_buffer;
 static unsigned char *atari_next_write = atari_input_buffer;
 static int atari_pending_keyup = -1;
@@ -739,11 +738,19 @@ __attribute__((interrupt)) static void atari_keyboard_interrupt(void)
    {
       while (aciaCtrl & ACIA_RX_DATA)
       {
+         // Read, room or not: the ACIA holds its interrupt line until it is,
+         // and the MFP only takes a new edge.
+         const unsigned char data = *atari_pAciaData;
          if (atari_input_buffer_full())
-            break;
-         *atari_next_write++ = *atari_pAciaData;
-         if (atari_next_write == atari_input_buffer + sizeof(atari_input_buffer))
-            atari_next_write = atari_input_buffer;
+            atari_input_lost = 1;
+         if (!atari_input_lost)
+         {
+            unsigned char *next = atari_next_write;
+            *next++ = data;
+            if (next == atari_input_buffer + sizeof(atari_input_buffer))
+               next = atari_input_buffer;
+            atari_next_write = next;
+         }
          aciaCtrl = *atari_pAciaCtrl;
       }
    }
@@ -787,6 +794,9 @@ static int atari_translate_scancode(int code)
    return code & 0x7f;
 }
 
+unsigned char atari_key_tapped[MAXKEYBOARDSCAN];
+unsigned char atari_mouse_tapped, atari_any_tapped;
+
 static void atari_enqueue_key(unsigned char data)
 {
    unsigned char k;
@@ -809,6 +819,8 @@ static void atari_enqueue_key(unsigned char data)
       }
       Keystate[k] = 1;
       LastScan = k;
+      atari_key_tapped[k] = ATARI_TAP_BUTTON | ATARI_TAP_KEY;
+      atari_any_tapped |= ATARI_TAP_BUTTON | ATARI_TAP_KEY;
    }
 
    next_tail = (Keytail + 1) & (KEYQMAX - 1);
@@ -897,10 +909,15 @@ void doEvents(void)
             signed char dx = (signed char)atari_read_byte();
             signed char dy = (signed char)atari_read_byte();
             word buttons = 0;
-            if (data & 0x01)
-               buttons |= 1; /* left */
             if (data & 0x02)
+               buttons |= 1; /* left */
+            if (data & 0x01)
                buttons |= 4; /* right */
+            if (buttons & ~mb)
+            {
+               atari_mouse_tapped |= buttons & ~mb;
+               atari_any_tapped |= ATARI_TAP_BUTTON;
+            }
             mb = buttons;
             mx += dx;
             my += dy;
@@ -965,6 +982,15 @@ void doEvents(void)
 
       atari_read_byte();
       atari_enqueue_key(data);
+   }
+
+   if (atari_input_lost)
+   {
+      // What is left is the start of a packet, and a key may have come up.
+      atari_next_read = atari_next_write;
+      memset((void *)Keystate, 0, sizeof(Keystate));
+      memset((void *)Keyboard, 0, sizeof(Keyboard));
+      atari_input_lost = 0;
    }
 
    // With our keyboard interrupt in place the BIOS never sees a key, so

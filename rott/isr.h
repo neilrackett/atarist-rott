@@ -50,6 +50,17 @@ extern volatile int Keytail;
 
 extern volatile int Keyboard[MAXKEYBOARDSCAN];   // Keyboard status array
 extern volatile int Keystate[MAXKEYBOARDSCAN];   // Keyboard state array
+#if defined(ATARI_NATIVE)
+// Pressed since each of these last looked, still held or not (modexlib.c).
+#define ATARI_TAP_BUTTON 1 // the buttons of play, PollControls
+#define ATARI_TAP_KEY    2 // the keys play reads itself, PollKeyboard
+extern unsigned char atari_key_tapped[MAXKEYBOARDSCAN];
+extern unsigned char atari_mouse_tapped; // mouse buttons, as mb
+extern unsigned char atari_any_tapped;   // whether there are any to look for
+#define ATARI_KEYUSED(k) (atari_key_tapped[k] = 0) // typed, not pressed
+#else
+#define ATARI_KEYUSED(k) ((void)0)
+#endif
 
 #ifdef DOS
 extern volatile int ticcount;     // Current ticcount (usually 70Hz)

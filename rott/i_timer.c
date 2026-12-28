@@ -160,6 +160,15 @@ void I_ResumeTime(void)
         atari_time_hz200 = ~0UL; /* the next answer worked out afresh */
     }
 }
+
+/* Rounded down, so the clock never lands before the tic asked for. */
+void I_SkipTime(int tics)
+{
+    if (tics <= 0)
+        return;
+    skip_hz200 += (unsigned long)tics * PLATFORM_TIMER_HZ / TICRATE;
+    atari_time_hz200 = ~0UL;
+}
 #endif
 
 static int __attribute__((noinline)) get_time(unsigned long ticks)

@@ -26,7 +26,7 @@
 #define NVBLS        (*(volatile unsigned short *)0x454UL)
 #define VBLQUEUE     (*(void (***)(void))0x456UL)
 
-#define MAX_ROUTINES 4
+#define MAX_ROUTINES 5
 
 static struct
 {
