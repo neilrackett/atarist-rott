@@ -61,3 +61,20 @@ __startprg:
     .globl  ___mcleanup
 ___mcleanup:
     rts
+
+/* main: the game's (rt_main.c), on a stack that is on a long. libcmini puts
+ * it a multiple of 4 above the basepage, which GEMDOS keeps only even, and
+ * a 68030 takes two bus cycles for each long that is not on one. */
+    .globl  _main
+_main:
+    move.l  sp,d0
+    btst    #1,d0
+    bne.s   1f
+    jmp     _atari_main
+1:  subq.l  #2,sp
+    move.l  14(sp),-(sp)
+    move.l  14(sp),-(sp)
+    move.l  14(sp),-(sp)
+    jsr     _atari_main
+    lea     14(sp),sp
+    rts

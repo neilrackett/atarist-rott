@@ -603,6 +603,84 @@ void SetFCLightLevel (int height)
 
 
 
+#if defined(ATARI_NATIVE)
+/* A row's arithmetic on a 68000, without libgcc. Only the low 18 bits of a
+ * product reach the texel's position (7.9, after a shift of 2), so its low
+ * 32 bits do for FixedMulShift's 64; and a divisor under 65536 takes one
+ * divu.w, or two where the quotient is over 16 bits. The same bits. */
+static __inline__ unsigned int RowMul (unsigned int a, unsigned int b)
+{
+   unsigned int t = a, u = b;
+   __asm__ (
+      "swap   %0\n\t"
+      "mulu.w %2,%0\n\t"          /* a's top word by b's low */
+      "swap   %1\n\t"
+      "mulu.w %3,%1\n\t"          /* b's top by a's low */
+      "add.w  %1,%0\n\t"
+      "swap   %0\n\t"
+      "clr.w  %0\n\t"
+      "move.w %3,%1\n\t"
+      "mulu.w %2,%1\n\t"
+      "add.l  %1,%0"
+      : "=&d" (t), "=&d" (u) : "d" (b), "d" (a), "0" (t), "1" (u) : "cc");
+   return t;
+}
+
+static __inline__ int RowDiv (int a, int b)
+{
+   unsigned int n, q;
+   if ((unsigned int)(b-1) >= 65535)
+      return a/b;
+   n = a<0 ? -(unsigned int)a : (unsigned int)a;
+   if ((n>>16) < (unsigned int)b)
+      {
+      __asm__ ("divu.w %1,%0" : "+d" (n) : "d" (b) : "cc");
+      q = (unsigned short)n;
+      }
+   else
+      {
+      unsigned int h = n>>16;
+      __asm__ ("divu.w %1,%0" : "+d" (h) : "d" (b) : "cc");
+      q = h<<16;
+      n = (h&0xffff0000) | (n&0xffff);
+      __asm__ ("divu.w %1,%0" : "+d" (n) : "d" (b) : "cc");
+      q |= (unsigned short)n;
+      }
+   return a<0 ? -(int)q : (int)q;
+}
+
+/* On a 68020 or later, low detail's rows take their colours from a table of
+ * words, each colour in both bytes: one store a pair (atari_row2w). A light
+ * level's is made the first time a row wants it. */
+extern unsigned char atari_cpu_l32;
+extern void atari_row2 (long pairs, byte *dest, const byte *flat,
+                        const byte *shade, unsigned long frac,
+                        unsigned long step);
+extern void atari_row2w (long pairs, byte *dest, const byte *flat,
+                         const unsigned short *shade, unsigned long frac,
+                         unsigned long step);
+
+static const unsigned short * RowWords (void)
+{
+   static unsigned short words[32][256];
+   static byte made[32];
+   unsigned long level = (unsigned long)(shadingtable-colormap);
+   if (!atari_cpu_l32 || level >= 32*256)
+      return NULL;
+   level >>= 8;
+   if (!made[level])
+      {
+      int i;
+      for (i=0;i<256;i++)
+         words[level][i] = (unsigned short)(shadingtable[i]*0x101);
+      made[level] = 1;
+      }
+   return words[level];
+}
+#else
+#define RowDiv(a,b) ((a)/(b))
+#endif
+
 void DrawHLine (int xleft, int xright, int yp)
 {
    int plane;
@@ -622,7 +700,7 @@ void DrawHLine (int xleft, int xright, int yp)
 
       buf=floor;
       hd=yp-centery;
-      height=(hd<<13)/(maxheight-pheight+32);
+      height=RowDiv(hd<<13,maxheight-pheight+32);
       }
    else
       {
@@ -634,17 +712,24 @@ void DrawHLine (int xleft, int xright, int yp)
       buf=ceiling;
       
       hd=centery-yp;
-      height=(hd<<13)/pheight;
+      height=RowDiv(hd<<13,pheight);
       }
    SetFCLightLevel(height>>(8-HEIGHTFRACTION-1));
-	mr_xstep = ((viewsin<<8)/(height));
-	mr_ystep = ((viewcos<<8)/(height));
+	mr_xstep = RowDiv(viewsin<<8,height);
+	mr_ystep = RowDiv(viewcos<<8,height);
 
+#if defined(ATARI_NATIVE)
+	startxfrac = (viewx>>1) + (int)(RowMul(mr_ystep,scale)>>2) -
+                (int)(RowMul(mr_xstep,centerx-xleft)>>2);
+	startyfrac = (viewy>>1) - (int)(RowMul(mr_xstep,scale)>>2) -
+                (int)(RowMul(mr_ystep,centerx-xleft)>>2);
+#else
 	startxfrac = ((viewx>>1) + FixedMulShift(mr_ystep,scale,2))-
                 FixedMulShift(mr_xstep,(centerx-xleft),2);
 
 	startyfrac = ((viewy>>1) - FixedMulShift(mr_xstep,scale,2))-
                 FixedMulShift(mr_ystep,(centerx-xleft),2);
+#endif
 
    dest=(byte *)bufferofs+ylookup[yp];
 
@@ -655,15 +740,19 @@ void DrawHLine (int xleft, int xright, int yp)
       /* Low detail, as DOS ROTT draws floors and ceilings (the DOS branch
        * below): a texel for each pair of pixels, from the pair's left
        * one, written to both (atari_col.S). */
-      extern void atari_row2(long pairs, byte *dest, const byte *flat,
-                             const byte *shade, unsigned long frac,
-                             unsigned long step);
       if (xleft&1)
          xleft--;
       if (xright >= xleft)
-         atari_row2(((xright-xleft)>>1)+1, dest+xleft, buf, shadingtable,
-                    (startyfrac<<16) + (startxfrac&0xffff),
-                    ((mr_ystep>>1)<<16) + ((mr_xstep>>1)&0xffff));
+         {
+         const unsigned short * words = RowWords();
+         unsigned long frac = (startyfrac<<16) + (startxfrac&0xffff);
+         unsigned long step = ((mr_ystep>>1)<<16) + ((mr_xstep>>1)&0xffff);
+         if (words)
+            atari_row2w(((xright-xleft)>>1)+1, dest+xleft, buf, words, frac, step);
+         else
+            atari_row2(((xright-xleft)>>1)+1, dest+xleft, buf, shadingtable,
+                       frac, step);
+         }
       return;
       }
 #endif

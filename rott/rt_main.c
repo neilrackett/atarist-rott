@@ -236,6 +236,9 @@ extern void RecordDemoQuery ( void );
     "LOMEM"    
   };
 
+#if defined(ATARI_NATIVE)
+#define main atari_main /* called by atari_crt0.S's, on an aligned stack */
+#endif
 int main (int argc, char *argv[])
 {
     struct WBStartup *argmsg;
@@ -2171,6 +2174,9 @@ void InitCharacter
 
    if ( gamestate.battlemode == battle_StandAloneGame )
       {
+#if defined(ATARI_NATIVE) && (ATARI_LOGIC_CHECK > 0)
+      startlevel = ATARI_CheckLevel(startlevel);
+#endif
       gamestate.mapon = startlevel;
       gamestate.difficulty = DefaultDifficulty;
       }

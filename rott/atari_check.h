@@ -15,6 +15,9 @@
  * two builds of the ST renderer that draw the same pixels write the same
  * files, and where they do not the frames can be compared
  * (tools/bench/rawdiff.py).
+ *
+ * LEVEL.TXT beside the game picks the level (1 to 8 of the first episode);
+ * NOHASH.TXT leaves the hashes out, for timing (tools/bench/walk.sh).
  */
 #ifndef ATARI_CHECK_H
 #define ATARI_CHECK_H
@@ -26,6 +29,7 @@
 #if defined(ATARI_NATIVE) && (ATARI_LOGIC_CHECK > 0)
 extern int atari_check_clock_on;
 extern int atari_check_clock;
+int ATARI_CheckLevel(int level); /* the level to start on, from `level` */
 void ATARI_CheckStart(void);   /* PlayLoop, before the controls start */
 void ATARI_CheckAdvance(void); /* CalcTics: the next frame's tics */
 void ATARI_CheckKeys(void);    /* PollControls: this frame's controls */

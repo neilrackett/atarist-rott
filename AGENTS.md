@@ -444,6 +444,37 @@ Performance Notes
     18.51 -> 18.51ms, TT 20.13 -> 19.93: its loops were 0.2ms cheaper
     and making its lists of runs cost as much, as ROTT's marks give a
     few tall bands. Patch: tmp/bench/eight_mixed_B.patch.
+  - Floors and ceilings (2026-12-28; the ideas are TTDOOM's,
+    ../ataritt-ttdoom). The spot those benchmarks turn on shows some 16
+    rows of floor a frame; in the logic check's scripted walk floors were
+    9-13% of an 8MHz ST's frame, the most of any drawing, and 65ms more went
+    on each row's set-up. So time that walk too (`tools/bench/walk.sh`,
+    levels 1, 2 and 4: 4 is indoors with a ceiling).
+    `atari_row` and `atari_row2` keep each axis's texel in one long with the
+    other's fraction, and two addx.l step both (Aki Laukkanen's spans for
+    ADoom; there a wrapped row can be a unit out, here it is exact). On a
+    68020 or later low detail's rows are one move.w a pair from a table of
+    words a light level (`atari_row2w`, `RowWords`: 16K, each level made
+    when first wanted; the colormap is loaded once a run). The set-up's
+    64-bit multiplies and long divisions are `RowMul` (the low 32 bits hold
+    all it uses) and `RowDiv` (one or two divu.w).
+    `tools/bench/rowtest.sh` checks them all against the C.
+    A TT's stack is put on a long before `main` (`_main` in atari_crt0.S,
+    the game's being `atari_main`): GEMDOS keeps the basepage only even,
+    TOS 3.06 loads ROTT 2 bytes off, and a 68030 takes two bus cycles for
+    each long off a boundary. 4% of a TT's frame on Hatari, and TTDOOM's
+    real TT gained twice what Hatari said. Moving the whole program, as
+    TTDOOM does, would be about 1% more; the zone and the chunky screen on
+    16 bytes gained nothing.
+    `CheckLine` skips its division when both ends are at one height.
+    The walk, ms a frame: ST at 8MHz E1L1 1,280 -> 1,176, E1L2 1,269 ->
+    1,183, E1L4 1,131 -> 962; TT 2+4MB 111.8 -> 101.1, 117.1 -> 106.8,
+    97.7 -> 84.5. Exact: LOGIC.TXT and RENDER.TXT the same on a TT and a
+    Mega STE, those levels too. No real machine has run it.
+  - Looked at in TTDOOM and left: its CACR value ($0111, no write
+    allocate) hangs ROTT, which plays in user mode and writes some addresses
+    from both modes; its cache of sight checks (0-2% are repeats here, half
+    in Doom); the WAD in memory (nothing is read twice in play).
   - What is left: on an ST the 16-colour conversion (`c2p_1x_lorez` and
     the pairs, 22% of the frame), the post and wall pixels (the walls'
     loop 38 cycles for two pixels), the music player (5.2% of an 8MHz
@@ -462,7 +493,10 @@ Performance Notes
   profiler (`bench.sh`, machines tt, ttr, st8, mste, falcon) and prints
   the time a frame and where it went (`agg.py`; `-v`, `-i` inclusive,
   `-c FUNC` callers; `hot.py LOG NM FUNC` its instructions). Results in
-  tmp/bench.
+  tmp/bench. `walk.sh NAME MACHINE BUILDDIR LEVEL` times the check's scripted
+  walk instead, on any level of the first episode, and with `CHECK=1` writes
+  its LOGIC.TXT and RENDER.TXT there (an `ATARI_LOGIC_CHECK=4` build made
+  with `prof.mk`; LEVEL.TXT and NOHASH.TXT beside the game).
 - `ATARI_LOD=1` (default): game logic level of detail, not exact (logic-
   check builds default to 0, which stays exact). Moving walls more than 5
   tiles from the player and elevator disks more than 3 move 4 tics at a

@@ -772,57 +772,165 @@ _atari_post_trans:
 
 /* ---------------------------------------------------------------- */
 /*
+ * Rows of floor and ceiling from a 128x128 flat (rt_floor.c).
+ *
  * void atari_row(long count, byte *dest, const byte *flat, const byte *shade,
  *                unsigned long frac, unsigned long step);
+ * void atari_row2(the same): low detail, count pairs of pixels, a texel each
+ * void atari_row2w(the same): that on a 68020 or later, from a shading table
+ *                of words, each colour in both bytes
  *
- * rt_floor.c's DrawRow: a row of floor or ceiling from a 128x128 flat.
- * The position is the C's 32 bits, y in the high word and x in the low,
- * stepped as one (add.w then addx.w, so x's carry reaches y as it did),
- * and the texel is ((x >> 9) << 7) | (y >> 9): x's top 7 bits by a shift of
- * 2 and a mask, y's by a rotate of 7, where gcc shifted the long by 9 and
- * by 25 and read shadingtable again for every pixel. count is at least 1.
+ * frac and step are the C's, 7.9 fixed point, y in the high word and x in
+ * the low, stepped as one long (so x's wrap reaches y's lowest bit), and the
+ * texel is ((x >> 9) << 7) | (y >> 9). Here each axis's whole part shares a
+ * long with the other's fraction (Aki Laukkanen's spans for ADoom, by way of
+ * TTDOOM; both of those let a wrapped row put a fraction one unit out, this
+ * does not):
+ *   d0 = y's fraction (31-23), ones (22-14), x's texel (13-7), ones (6-0)
+ *   d1 = x's fraction a pixel ahead (31-23), 0, ones (15-7), y's texel (6-0)
+ * so the and of the low words is $C000 + the texel's offset, and two addx.l
+ * step both: d0's carry out is y's and goes into d1's y, d1's is x's and
+ * goes into the next pixel's d0, through the ones under x. The ones over x
+ * pass its wrap on to y's fraction, as the C's long does. d1's y is stepped
+ * by its step less 128, which never wraps, so nothing reaches x's fraction;
+ * with no step of x's fraction there is nothing for it to borrow from, and
+ * d1's top word is left 0. Only the addx.l may touch X in a pixel.
  */
+    .macro  ROWSETUP name
+    movem.l d2-d7/a2-a3,-(sp)
+    move.l  44(sp),a0
+    move.l  48(sp),a1               | the shading table
+    move.l  52(sp),d4               | position
+    move.l  56(sp),d5               | step
+    move.l  #0x01FF0000,d6
+    move.w  #0x3F80,d7
+    move.l  d4,d0                   | d0: y's fraction, x's texel
+    and.l   d6,d0
+    lsl.l   #7,d0
+    move.w  d4,d0
+    lsr.w   #2,d0
+    and.w   d7,d0
+    move.l  d5,d2                   | d2: its step
+    and.l   d6,d2
+    lsl.l   #7,d2
+    move.w  d5,d2
+    lsr.w   #2,d2
+    and.w   d7,d2
+    move.l  36(sp),d7               | pixels: the first pass's part of eight
+    subq.l  #1,d7
+    move.w  d7,d6
+    not.w   d6
+    and.w   #7,d6                   | to skip
+    lsr.w   #3,d7                   | passes - 1
+    move.l  40(sp),a2
+    add.w   d6,d6
+    lea     .L\name\()_tab(pc),a3
+    add.w   (a3,d6.w),a3
+    lea     0x4000(a0),a0           | the index is negative
+    move.w  d5,d3                   | d3: d1's step
+    lsl.w   #7,d3
+    beq.s   1f
+    move.w  d3,d6                   | x's fraction's step, bits 15-7
+    subq.w  #1,d3
+    swap    d3
+    swap    d5
+    lsr.w   #8,d5
+    lsr.w   #1,d5
+    move.w  d5,d3
+    add.w   #0xFF80,d3              | y's step less 128
+    move.w  d4,d1
+    lsl.w   #7,d1
+    swap    d4
+    lsr.w   #8,d4
+    lsr.w   #1,d4
+    add.w   d6,d1                   | x's first step: its carry is X
+    swap    d1                      | (swap, move and or leave X)
+    move.w  d4,d1
+    bra.s   2f
+1:  moveq   #0,d3
+    swap    d5
+    move.w  d5,d3
+    lsr.w   #8,d3
+    lsr.w   #1,d3
+    moveq   #0,d1
+    swap    d4
+    move.w  d4,d1
+    lsr.w   #8,d1
+    lsr.w   #1,d1
+    moveq   #0,d5
+    add.w   d5,d5                   | X clear
+2:  move.l  #0x007FC07F,d6
+    move.w  d7,d4
+    move.w  #0xFF80,d7
+    moveq   #0,d5
+    jmp     (a3)
+    .endm
+
+    .macro  ROWPIX
+    or.l    d6,d0
+    or.w    d7,d1
+    and.w   d0,d1
+    addx.l  d2,d0
+    move.b  (a0,d1.w),d5
+    addx.l  d3,d1
+    .endm
+
+    .macro  ROWTAB name
+.L\name\()_tab:
+    .word   .L\name\()_0-.L\name\()_tab, .L\name\()_1-.L\name\()_tab
+    .word   .L\name\()_2-.L\name\()_tab, .L\name\()_3-.L\name\()_tab
+    .word   .L\name\()_4-.L\name\()_tab, .L\name\()_5-.L\name\()_tab
+    .word   .L\name\()_6-.L\name\()_tab, .L\name\()_7-.L\name\()_tab
+    .endm
+
     .globl  _atari_row
 _atari_row:
-    movem.l d2-d7/a2,-(sp)
-    move.l  32(sp),d7               | count
-    move.l  36(sp),a2               | dest
-    move.l  40(sp),a0               | the flat
-    move.l  44(sp),a1               | the shading table
-    move.l  48(sp),d1               | position
-    move.l  52(sp),d3               | step
-    move.w  d1,d0                   | x
-    swap    d1                      | y
-    move.w  d3,d2                   | x's step
-    swap    d3                      | y's step
-    move.w  #0x3F80,d6
-    moveq   #0,d5
-    subq.w  #1,d7
-.Lrow:
-    move.w  d1,d5
-    rol.w   #7,d5
-    and.w   #127,d5                 | y >> 9
-    move.w  d0,d4
-    lsr.w   #2,d4
-    and.w   d6,d4                   | (x >> 9) << 7
-    or.w    d5,d4
-    move.b  (a0,d4.w),d5
+    ROWSETUP row
+    ROWTAB  row
+    .irp    n,0,1,2,3,4,5,6,7
+.Lrow_\n:
+    ROWPIX
     move.b  (a1,d5.w),(a2)+
-    add.w   d2,d0
-    addx.w  d3,d1
-    dbf     d7,.Lrow
-    movem.l (sp)+,d2-d7/a2
+    .endr
+    dbf     d4,.Lrow_0
+    movem.l (sp)+,d2-d7/a2-a3
+    rts
+
+    .globl  _atari_row2
+_atari_row2:
+    ROWSETUP row2
+    ROWTAB  row2
+    .irp    n,0,1,2,3,4,5,6,7
+.Lrow2_\n:
+    ROWPIX
+    move.b  (a1,d5.w),d5
+    move.b  d5,(a2)+
+    move.b  d5,(a2)+
+    .endr
+    dbf     d4,.Lrow2_0
+    movem.l (sp)+,d2-d7/a2-a3
+    rts
+
+    .globl  _atari_row2w
+_atari_row2w:
+    ROWSETUP row2w
+    ROWTAB  row2w
+    .irp    n,0,1,2,3,4,5,6,7
+.Lrow2w_\n:
+    ROWPIX
+    .word   0x34F1,0x5200           | move.w (a1,d5.w*2),(a2)+
+    .endr
+    dbf     d4,.Lrow2w_0
+    movem.l (sp)+,d2-d7/a2-a3
     rts
 
 /* ---------------------------------------------------------------- */
 /*
- * Low detail's sky and floors, as DOS ROTT draws them (ATARI_LOWDETAIL_FLATS,
+ * Low detail's sky, as DOS ROTT draws it (ATARI_LOWDETAIL_FLATS,
  * rt_floor.c): a pixel fetched and shaded once and stored in both columns
  * of a pair.
  *
  * void atari_col_sky2(byte *dest, const byte *src, const byte *shade, long count);
- * void atari_row2(long pairs, byte *dest, const byte *flat, const byte *shade,
- *                 unsigned long frac, unsigned long step);
  */
     .macro  SKY2PIX n
 .Lsky2_\n:
@@ -860,39 +968,6 @@ _atari_col_sky2:
     movem.l (sp)+,d4-d7/a2
     rts
 
-    .globl  _atari_row2
-_atari_row2:
-    movem.l d2-d7/a2,-(sp)
-    move.l  32(sp),d7               | pairs
-    move.l  36(sp),a2
-    move.l  40(sp),a0
-    move.l  44(sp),a1
-    move.l  48(sp),d1
-    move.l  52(sp),d3
-    move.w  d1,d0
-    swap    d1
-    move.w  d3,d2
-    swap    d3
-    move.w  #0x3F80,d6
-    moveq   #0,d5
-    subq.w  #1,d7
-.Lrow2:
-    move.w  d1,d5
-    rol.w   #7,d5
-    and.w   #127,d5
-    move.w  d0,d4
-    lsr.w   #2,d4
-    and.w   d6,d4
-    or.w    d5,d4
-    move.b  (a0,d4.w),d5
-    move.b  (a1,d5.w),d5
-    move.b  d5,(a2)+
-    move.b  d5,(a2)+
-    add.w   d2,d0
-    addx.w  d3,d1
-    dbf     d7,.Lrow2
-    movem.l (sp)+,d2-d7/a2
-    rts
 
 /* ---------------------------------------------------------------- */
 /*

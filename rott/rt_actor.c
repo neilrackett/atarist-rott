@@ -13282,7 +13282,8 @@ boolean CheckLine (void *from, void *to, int condition)
 	dy=orig->y-desty;
    dz=orig->z-destz;
 	xydist = FindDistance(dx,dy);
-	yzangle = atan2_appx(xydist,dz<<10);
+	// (0 at one height, as most of them are: no division)
+	yzangle = dz ? atan2_appx(xydist,dz<<10) : 0;
 
 	if ((yzangle>MAXYZANGLE) && (yzangle<FINEANGLES-MAXYZANGLE))
 	  {

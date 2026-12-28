@@ -51,6 +51,7 @@
 
 int atari_check_clock_on;
 int atari_check_clock;
+int atari_check_frame; /* frames played (tools/bench/walk.sh counts them) */
 
 /* Lists are walked at most this far, so one that ends in a loop cannot
  * hang the check; the counts go in the hash and on the line. */
@@ -66,21 +67,44 @@ static long check_file = -1;
 static long render_file = -1;
 static unsigned long check_hash;
 
+/* A file beside the game: 1 if it is there, with its first byte. */
+static int check_option(const char *name, char *c) {
+  const long fh = Fopen(name, 0);
+
+  if (fh < 0) return 0;
+  if (Fread((short)fh, 1L, c) != 1) *c = 0;
+  Fclose((short)fh);
+  return 1;
+}
+
+int ATARI_CheckLevel(int level) {
+  char c;
+
+  if (check_option("LEVEL.TXT", &c) && c >= '1' && c <= '8') level = c - '1';
+  return level;
+}
+
 void ATARI_CheckStart(void) {
+  char c;
+
   if (atari_check_clock_on) return;
   atari_check_clock = I_GetTime();
   atari_check_clock_on = 1;
   check_start = atari_check_clock;
   godmode = 1;
-  check_file = Fcreate("LOGIC.TXT", 0);
-  render_file = Fcreate("RENDER.TXT", 0);
+  if (!check_option("NOHASH.TXT", &c)) {
+    check_file = Fcreate("LOGIC.TXT", 0);
+    render_file = Fcreate("RENDER.TXT", 0);
+  }
   /* The controls may have started already, stamped with real time; PlayLoop
    * starts them again next, on the virtual clock. */
   ShutdownClientControls();
 }
 
 void ATARI_CheckAdvance(void) {
-  if (atari_check_clock_on) atari_check_clock += ATARI_LOGIC_CHECK;
+  if (!atari_check_clock_on) return;
+  atari_check_clock += ATARI_LOGIC_CHECK;
+  atari_check_frame++;
 }
 
 /* A 700-tic loop of walking, turning, strafing, running, shooting and
