@@ -99,9 +99,17 @@ Important Current Behavior
 
 - Low-memory mode is forced (`rott/z_zone.c`: `lowmemory=1`).
 - Atari default view size is 7, 320x168 between the status bars (`rott/rt_view.c`);
-  the native build reads nothing else from `config.rot` but `ViewZoom`
-  and `Colours` (`ReadAtariConfig`, found by key, so they can sit anywhere
-  in the file).
+  the native build reads nothing else from `config.rot` but `ViewZoom`,
+  `FloorCeiling` and `Colours` (`ReadAtariConfig`, found by key, so they can
+  sit anywhere in the file), and never writes it: a change made in the menus
+  lasts until the game is quit.
+- "Floor and ceiling" off (User Options, `FloorCeiling 0`, the cheat) is
+  plain floors and ceilings on the native build: each row one colour, the
+  flat's average (`FlatAverage`, rt_floor.c, worked out once a level), and
+  the sky as ever. ROTT's own way, a fixed grey for each and no sky
+  (`RefreshClear`), was never called here, so off left the last frame or
+  the menu showing through; the SDL build still has it. The Accelerator
+  always draws the flats.
 - C2P zoom/no-overlap logic is in `rott/atari_c2p.c`; it runs only with
   `ViewZoom 1` (off by default), as does the Accelerator's matching rule
   (`view_rect` in `atari_md.c`).
@@ -471,6 +479,14 @@ Performance Notes
     1,183, E1L4 1,131 -> 962; TT 2+4MB 111.8 -> 101.1, 117.1 -> 106.8,
     97.7 -> 84.5. Exact: LOGIC.TXT and RENDER.TXT the same on a TT and a
     Mega STE, those levels too. No real machine has run it.
+  - Plain floors ("Floor and ceiling" off; the idea is TTDOOM's too): no
+    texel, no position and no step for a row, which stays in low detail's
+    pairs. The walk, ms a frame: ST at 8MHz E1L1 1,176 -> 1,047, E1L2 1,183
+    -> 1,096, E1L4 962 -> 778; TT 2+4MB 101.1 -> 90.8, 106.8 -> 99.9, 84.5
+    -> 70.2. The average is the flat's own look; its commonest colour,
+    tried first, was too dark or too blue on some. Every pixel is drawn, in
+    low and high detail (the view filled with one marker colour or another
+    before each frame: the same pictures).
   - Looked at in TTDOOM and left: its CACR value ($0111, no write
     allocate) hangs ROTT, which plays in user mode and writes some addresses
     from both modes; its cache of sight checks (0-2% are repeats here, half

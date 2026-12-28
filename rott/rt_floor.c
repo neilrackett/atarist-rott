@@ -86,6 +86,10 @@ static byte * skydata[MAXSKYDATA];
 static int      horizonheight;
 static int      centerskypost;
 static int      oldsky=-1;
+#if defined(ATARI_NATIVE)
+static byte     plaincolour[2];    // floor and ceiling (FlatAverage)
+static boolean  plainknown=false;  // are this level's
+#endif
 #if defined(ATARI_NATIVE) && ATARI_MD_RENDER
 static int      md_skytop, md_skybottom, md_floornum, md_ceilingnum;
 #endif
@@ -479,6 +483,9 @@ void SetPlaneViewSize (void)
 
    floor = W_CacheLumpNum(floornum,PU_LEVELSTRUCT, Cvt_patch_t, 1);
    floor +=8;
+#if defined(ATARI_NATIVE)
+   plainknown = false;
+#endif
 #if defined(ATARI_NATIVE) && ATARI_MD_RENDER
    md_floornum = floornum;
    md_ceilingnum = 0;
@@ -677,6 +684,67 @@ static const unsigned short * RowWords (void)
       }
    return words[level];
 }
+
+/* "Floor and ceiling" off: a row is one colour, its flat's average, lit by
+ * distance if the flat would be. (ROTT's own is a fixed colour for each and
+ * no sky, RefreshClear.) The averages are worked out when a level's first
+ * plain row wants them (plainknown). */
+static byte FlatAverage (const byte * flat)
+{
+   unsigned short count[256];
+   unsigned long sum[3] = {0,0,0};
+   const byte * pal = origpal;
+   int i,j;
+
+   memset(count,0,sizeof(count));
+   for (i=0;i<128*128;i++)
+      count[flat[i]]++;
+   for (i=0;i<256;i++,pal+=3)
+      if (count[i])
+         for (j=0;j<3;j++)
+            sum[j] += (unsigned long)count[i]*(unsigned short)pal[j];
+   return BestColor((int)((sum[0]+64*128)>>14),(int)((sum[1]+64*128)>>14),
+                    (int)((sum[2]+64*128)>>14),origpal);
+}
+
+static void PlainRow (byte * dest, int count, byte colour)
+{
+   unsigned long c = colour;
+   unsigned long * p;
+   int i;
+
+   if (count<=0)
+      return;
+   c |= c<<8;
+   c |= c<<16;
+   if ((long)dest&1)
+      {
+      *dest++ = (byte)c;
+      count--;
+      }
+   if (((long)dest&2) && count>1)
+      {
+      *(unsigned short *)dest = (unsigned short)c;
+      dest += 2;
+      count -= 2;
+      }
+   p = (unsigned long *)dest;
+   for (i=count>>5;i>0;i--)
+      {
+      *p++ = c; *p++ = c; *p++ = c; *p++ = c;
+      *p++ = c; *p++ = c; *p++ = c; *p++ = c;
+      }
+   for (i=(count&31)>>2;i>0;i--)
+      *p++ = c;
+   dest = (byte *)p;
+   if (count&2)
+      {
+      *(unsigned short *)dest = (unsigned short)c;
+      dest += 2;
+      }
+   if (count&1)
+      *dest = (byte)c;
+}
 #else
 #define RowDiv(a,b) ((a)/(b))
 #endif
@@ -715,6 +783,28 @@ void DrawHLine (int xleft, int xright, int yp)
       height=RowDiv(hd<<13,pheight);
       }
    SetFCLightLevel(height>>(8-HEIGHTFRACTION-1));
+#if defined(ATARI_NATIVE)
+   if (!fandc)
+      {
+      if (!plainknown)
+         {
+         plaincolour[0] = FlatAverage(floor);
+         if (ceiling != NULL)
+            plaincolour[1] = FlatAverage(ceiling);
+         plainknown = true;
+         }
+#if ATARI_LOWDETAIL_FLATS
+      if (doublestep>0) // whole pairs, as atari_row2's
+         {
+         xleft &= ~1;
+         xright |= 1;
+         }
+#endif
+      PlainRow((byte *)bufferofs+ylookup[yp]+xleft, xright-xleft+1,
+               shadingtable[plaincolour[buf==ceiling]]);
+      return;
+      }
+#endif
 	mr_xstep = RowDiv(viewsin<<8,height);
 	mr_ystep = RowDiv(viewcos<<8,height);
 

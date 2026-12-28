@@ -106,7 +106,8 @@ DetailLevel        0
 
 ;
 ; 1 - Floor and Ceiling on
-; 0 - Floor and Ceiling off
+; 0 - Floor and Ceiling off (ROTT.TOS: in one plain colour each, which is
+;     quicker; the ROTT Accelerator always draws them)
 FloorCeiling       1
 
 ;

@@ -1236,6 +1236,8 @@ void ReadAtariConfig (void)
 
             if (AtariSoundValue(line, line_end, "ViewZoom", &v))
                atari_view_zoom = (v != 0);
+            if (AtariSoundValue(line, line_end, "FloorCeiling", &v))
+               fandc = (v != 0);
 #if ATARI_EIGHT
             if (AtariSoundValue(line, line_end, "Colours", &v))
                atari_eight_colours = (int)v;

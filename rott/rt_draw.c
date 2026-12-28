@@ -3868,20 +3868,17 @@ void      ThreeDRefresh (void)
    UpdateClientControls ();
 
 #if defined(ATARI_NATIVE)
-   if (!fandc)
-      atari_unpair_view();
-#endif
-	if (fandc && !ATARI_MD_Active())
+	if (!ATARI_MD_Active()) // fandc off: plain ones (DrawHLine)
       {
-#if defined(ATARI_NATIVE)
       if (!atari_flat_world_runtime && ATARI_PerfTryUseEffectPass())
          DrawPlanes();
       else
          atari_unpair_view();
+      }
 #else
+	if (fandc && !ATARI_MD_Active())
 		DrawPlanes();
 #endif
-      }
 #if defined(ATARI_NATIVE)
    ATARI_THREED_LOG("ROTT: 3D planes ok\r\n");
 #endif
